@@ -25,7 +25,12 @@ function sundayWeekNumber(date: Date) {
   return Math.floor((date.getTime() - firstSunday.getTime()) / (7 * 24 * 60 * 60 * 1000)) + 1;
 }
 
-function monthGrid(year: number, monthIndex: number, today: {year:number; month:number; day:number}, dark: boolean) {
+function monthGrid(
+  year: number,
+  monthIndex: number,
+  today: {year:number; month:number; day:number},
+  dark: boolean
+) {
   const firstDay = new Date(Date.UTC(year, monthIndex, 1)).getUTCDay();
   const count = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
   const cells: Array<number | null> = [];
@@ -36,27 +41,46 @@ function monthGrid(year: number, monthIndex: number, today: {year:number; month:
   const rows = [];
   for (let i = 0; i < cells.length; i += 7) {
     const weekStart = new Date(Date.UTC(year, monthIndex, 1 - firstDay + i));
-    rows.push({ week: sundayWeekNumber(weekStart), days: cells.slice(i, i + 7) });
+    const days = cells.slice(i, i + 7);
+    const isCurrentWeek = monthIndex + 1 === today.month &&
+      days.some(d => d !== null && d === today.day);
+    rows.push({
+      week: sundayWeekNumber(weekStart),
+      days,
+      isCurrentWeek
+    });
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", width: "100%", rowGap: 3 }}>
+    <div style={{
+      display: "flex", flexDirection: "column", width: "100%",
+      rowGap: 3, alignItems: "center"
+    }}>
       {rows.map((row, rowIndex) => (
-        <div key={rowIndex} style={{ display: "flex", width: "100%", height: 26, alignItems: "center" }}>
+        <div key={rowIndex} style={{
+          display: "flex", width: "100%", height: 26,
+          alignItems: "center", justifyContent: "center"
+        }}>
           <div style={{
-            width: "14%", display: "flex", justifyContent: "center", alignItems: "center",
-            color: dark ? "#101827" : "#ffffff",
-            background: dark ? "#9fc5ff" : "#244fa8",
-            borderRadius: 7, fontSize: 14, fontWeight: 800, height: 23
+            width: "14%", height: 24, boxSizing: "border-box",
+            display: "flex", justifyContent: "center", alignItems: "center",
+            color: row.isCurrentWeek ? "#ffffff" : (dark ? "#101827" : "#ffffff"),
+            background: row.isCurrentWeek
+              ? (dark ? "#e0a52e" : "#b77900")
+              : (dark ? "#9fc5ff" : "#244fa8"),
+            borderRadius: 6, fontSize: 15, fontWeight: 800
           }}>{row.week}</div>
           {row.days.map((d, i) => {
-            const isToday = d !== null && year === today.year && monthIndex + 1 === today.month && d === today.day;
+            const isToday = d !== null && year === today.year &&
+              monthIndex + 1 === today.month && d === today.day;
             return (
               <div key={i} style={{
-                width: "12.2857%", height: 24, display: "flex", alignItems: "center", justifyContent: "center",
+                width: "12.2857%", height: 25, boxSizing: "border-box",
+                display: "flex", alignItems: "center", justifyContent: "center",
                 color: isToday ? "#ffffff" : (dark ? "#ffffff" : "#111111"),
                 background: isToday ? "#d92727" : "transparent",
-                borderRadius: 999, fontSize: 17, fontWeight: isToday ? 800 : 700
+                borderRadius: 999, fontSize: 17,
+                fontWeight: isToday ? 800 : 700
               }}>{d ?? ""}</div>
             );
           })}
@@ -71,8 +95,12 @@ export async function GET(request: Request) {
   const lat = Number(searchParams.get("lat"));
   const lon = Number(searchParams.get("lon"));
 
-  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-    return new Response("Missing or invalid coordinates. Add lat and lon query parameters.", { status: 400 });
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) ||
+      Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    return new Response(
+      "Missing or invalid coordinates. Add lat and lon query parameters.",
+      { status: 400 }
+    );
   }
 
   const now = new Date();
@@ -81,35 +109,52 @@ export async function GET(request: Request) {
   const dark = now < solar.sunrise || now >= solar.sunset;
   const bg = dark ? "#08090c" : "#ffffff";
   const fg = dark ? "#ffffff" : "#111111";
+  const todayWeekday = new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay();
 
   const monthCards = months.map((name, index) => {
     const current = index + 1 === today.month;
     return (
       <div key={name} style={{
-        display: "flex", flexDirection: "column", padding: "5px 8px 7px",
-        width: "33.3333%", height: 250, boxSizing: "border-box"
+        display: "flex", flexDirection: "column", alignItems: "center",
+        padding: "5px 8px 7px", width: "33.3333%",
+        height: 250, boxSizing: "border-box"
       }}>
         <div style={{
+          width: "100%", textAlign: "center",
           color: current ? "#e53935" : fg,
-          fontSize: 23, fontWeight: 800, marginBottom: 7
+          fontFamily: "Georgia, serif",
+          fontSize: 24, fontWeight: 800, marginBottom: 8
         }}>{name}</div>
+
         <div style={{
-          display: "flex", width: "100%", marginBottom: 5,
-          fontSize: 15, fontWeight: 800
+          display: "flex", width: "100%", height: 25,
+          marginBottom: 5, alignItems: "center",
+          justifyContent: "center", fontSize: 15, fontWeight: 800
         }}>
           <div style={{
             width: "14%", textAlign: "center",
-            color: dark ? "#9fc5ff" : "#244fa8"
+            color: dark ? "#9fc5ff" : "#244fa8",
+            fontWeight: 800
           }}>Wk</div>
-          {["S", "M", "T", "W", "T", "F", "S"].map((day, i) => (
-            <div key={i} style={{
-              width: "12.2857%", textAlign: "center",
-              color: i === 0
-                ? (dark ? "#ff9292" : "#c62828")
-                : (dark ? "#9fc5ff" : "#244fa8")
-            }}>{day}</div>
-          ))}
+          {["S", "M", "T", "W", "T", "F", "S"].map((day, i) => {
+            const isTodayWeekday = i === todayWeekday;
+            const isWeekend = i === 0 || i === 6;
+            return (
+              <div key={i} style={{
+                width: "12.2857%", height: 24, boxSizing: "border-box",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                color: isTodayWeekday
+                  ? "#ffffff"
+                  : isWeekend
+                    ? (dark ? "#ff9292" : "#c62828")
+                    : (dark ? "#b9d2ff" : "#244fa8"),
+                background: isTodayWeekday ? "#d92727" : "transparent",
+                borderRadius: 5, fontWeight: 900
+              }}>{day}</div>
+            );
+          })}
         </div>
+
         {monthGrid(today.year, index, today, dark)}
       </div>
     );
@@ -117,16 +162,19 @@ export async function GET(request: Request) {
 
   return new ImageResponse(
     <div style={{
-      width: "900px", height: "1950px", display: "flex", flexDirection: "column",
+      width: "900px", height: "1950px", display: "flex",
+      flexDirection: "column", alignItems: "center",
       background: bg, color: fg, padding: "520px 55px 45px",
       fontFamily: "Arial, sans-serif", boxSizing: "border-box"
     }}>
       <div style={{
-        display: "flex", justifyContent: "center",
-        fontSize: 36, fontWeight: 800, marginBottom: 28
+        width: "100%", display: "flex", justifyContent: "center",
+        textAlign: "center", fontSize: 36, fontWeight: 800,
+        marginBottom: 28
       }}>{today.year}</div>
       <div style={{
-        display: "flex", flexWrap: "wrap", alignContent: "flex-start", width: "100%"
+        display: "flex", flexWrap: "wrap", alignContent: "flex-start",
+        justifyContent: "center", width: "100%"
       }}>
         {monthCards}
       </div>
