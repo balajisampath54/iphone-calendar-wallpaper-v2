@@ -18,31 +18,35 @@ const FONT = '"SF Pro Display", "SF Pro", Arial, sans-serif';
 const RED = "#FF454B";
 
 const THEMES = {
+  // DAYTIME: forest green
   light: {
-    bg: "#E9E2D5",            // warm ivory
-    text: "#30343B",          // deep charcoal (dates)
-    month: "#30343B",         // month names
-    currentMonth: "#D93A40",  // current month name
-    wk: "#4A4F56",            // "Wk" label
-    weekday: "#2F6B5E",       // M T W T F
-    weekend: "#D13B3B",       // S S (red)
-    weekChipBg: "#D5CBB6",
-    weekChipText: "#30343B",
-    curWeekBg: "#C9B98F",
-    curWeekText: "#30343B",
-  },
-  dark: {
-    bg: "#2B3E2B",            // forest green
-    text: "#F4F1E8",          // soft cream white (dates)
-    month: "#F4F1E8",         // month names
-    currentMonth: "#FFD479",  // current month name (warm gold)
-    wk: "#F2E3B0",            // "Wk" label (bright cream)
-    weekday: "#9FE0B8",       // M T W T F (mint)
-    weekend: "#FF6B6B",       // S S (bright red)
-    weekChipBg: "#456445",    // week number chips
+    bg: "#2B3E2B",
+    text: "#F4F1E8",            // dates
+    month: "#F4F1E8",           // month names
+    currentMonthBg: "#FFD479",  // current month pill
+    currentMonthText: "#1F2E1F",
+    wk: "#F2E3B0",              // "Wk" label
+    weekday: "#9FE0B8",         // M T W T F
+    weekend: "#FF6B6B",         // S S
+    weekChipBg: "#456445",
     weekChipText: "#F4F1E8",
-    curWeekBg: "#E8C26A",     // current week chip (gold)
+    curWeekBg: "#E8C26A",
     curWeekText: "#2B3E2B",
+  },
+  // NIGHT: original black
+  dark: {
+    bg: "#08090C",
+    text: "#FFFFFF",
+    month: "#FFFFFF",
+    currentMonthBg: "#FFD479",
+    currentMonthText: "#08090C",
+    wk: "#F2E3B0",
+    weekday: "#B8E6D4",
+    weekend: "#FF6B6B",
+    weekChipBg: "#31534E",
+    weekChipText: "#D7EEE9",
+    curWeekBg: "#755B36",
+    curWeekText: "#FFF4DC",
   },
 };
 type Theme = typeof THEMES.light;
@@ -152,11 +156,18 @@ export async function GET(request: Request) {
         height: 250, boxSizing: "border-box"
       }}>
         <div style={{
-          width: "100%", textAlign: "center", justifyContent: "center",
-          display: "flex",
-          color: current ? t.currentMonth : t.month,
-          fontSize: 24, fontWeight: 600, marginBottom: 8   // semibold
-        }}>{name}</div>
+          width: "100%", display: "flex", justifyContent: "center",
+          marginBottom: 8
+        }}>
+          <div style={{
+            display: "flex",
+            color: current ? t.currentMonthText : t.month,
+            background: current ? t.currentMonthBg : "transparent",
+            padding: current ? "0px 20px" : "0px",
+            borderRadius: 999,
+            fontSize: 24, fontWeight: 600   // semibold
+          }}>{name}</div>
+        </div>
 
         <div style={{
           display: "flex", width: "100%", height: 25,
