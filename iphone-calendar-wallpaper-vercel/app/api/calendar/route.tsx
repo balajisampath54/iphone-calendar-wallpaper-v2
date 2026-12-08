@@ -27,17 +27,17 @@ function monthGrid(year: number, monthIndex: number, today: {year:number; month:
     const isToday = year === today.year && monthIndex + 1 === today.month && d === today.day;
     cells.push(
       <div key={d} style={{
-        width: "100%", height: 25, display: "flex", alignItems: "center",
+        width: "100%", height: 19, display: "flex", alignItems: "center",
         justifyContent: "center", color: isToday ? "#ffffff" : (dark ? "#f1f1f1" : "#171717"),
         background: isToday ? "#e53935" : "transparent",
-        borderRadius: 999, fontSize: 17, fontWeight: isToday ? 700 : 400
+        borderRadius: 999, fontSize: 14, fontWeight: isToday ? 700 : 400
       }}>{d}</div>
     );
   }
   return (
     <div style={{ display: "flex", flexWrap: "wrap", width: "100%", rowGap: 2 }}>
       {cells.map((cell, i) => (
-        <div key={i} style={{ width: "14.2857%", height: 27, display: "flex", justifyContent: "center", alignItems: "center" }}>
+        <div key={i} style={{ width: "14.2857%", height: 21, display: "flex", justifyContent: "center", alignItems: "center" }}>
           {cell}
         </div>
       ))}
@@ -64,8 +64,8 @@ export async function GET(request: Request) {
   const monthCards = months.map((name, index) => {
     const current = index + 1 === today.month;
     return (
-      <div key={name} style={{ display: "flex", flexDirection: "column", padding: "5px 9px 7px", width: "33.3333%", height: 25 + 7 * 29 }}>
-        <div style={{ color: current ? "#e53935" : fg, fontSize: 23, fontWeight: 700, marginBottom: 7 }}>{name}</div>
+      <div key={name} style={{ display: "flex", flexDirection: "column", padding: "4px 8px 5px", width: "33.3333%", height: 25 + 7 * 22, boxSizing: "border-box" }}>
+        <div style={{ color: current ? "#e53935" : fg, fontSize: 19, fontWeight: 700, marginBottom: 5 }}>{name}</div>
         {monthGrid(today.year, index, today, dark)}
       </div>
     );
@@ -74,10 +74,10 @@ export async function GET(request: Request) {
   return new ImageResponse(
     <div style={{
       width: "900px", height: "1950px", display: "flex", flexDirection: "column",
-      background: bg, color: fg, padding: "58px 35px 42px",
+      background: bg, color: fg, padding: "465px 55px 45px",
       fontFamily: "Arial, sans-serif", boxSizing: "border-box"
     }}>
-      <div style={{ display: "flex", justifyContent: "center", fontSize: 36, fontWeight: 700, marginBottom: 38 }}>{today.year}</div>
+      <div style={{ display: "flex", justifyContent: "center", fontSize: 30, fontWeight: 700, marginBottom: 24 }}>{today.year}</div>
       <div style={{ display: "flex", flexWrap: "wrap", alignContent: "flex-start", width: "100%" }}>
         {monthCards}
       </div>
