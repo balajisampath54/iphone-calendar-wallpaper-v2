@@ -19,26 +19,30 @@ const RED = "#FF454B";
 
 const THEMES = {
   light: {
-    bg: "#E9E2D5",        // warm ivory
-    text: "#30343B",      // deep charcoal
-    month: "#30343B",
-    header: "#6B6F76",
-    weekend: "#A8514F",
-    weekChipBg: "#DDD5C5",
-    weekChipText: "#5A5F66",
-    curWeekBg: "#D3C7AE",
+    bg: "#E9E2D5",            // warm ivory
+    text: "#30343B",          // deep charcoal (dates)
+    month: "#30343B",         // month names
+    currentMonth: "#D93A40",  // current month name
+    wk: "#4A4F56",            // "Wk" label
+    weekday: "#2F6B5E",       // M T W T F
+    weekend: "#D13B3B",       // S S (red)
+    weekChipBg: "#D5CBB6",
+    weekChipText: "#30343B",
+    curWeekBg: "#C9B98F",
     curWeekText: "#30343B",
   },
   dark: {
-    bg: "#08090C",        // near-black
-    text: "#F2F2F4",      // soft white
-    month: "#F2F2F4",
-    header: "#9DA3AB",
-    weekend: "#E7A0A0",
-    weekChipBg: "#1B1E23",
-    weekChipText: "#B8BEC6",
-    curWeekBg: "#3A3226",
-    curWeekText: "#FFF4DC",
+    bg: "#2B3E2B",            // forest green
+    text: "#F4F1E8",          // soft cream white (dates)
+    month: "#F4F1E8",         // month names
+    currentMonth: "#FFD479",  // current month name (warm gold)
+    wk: "#F2E3B0",            // "Wk" label (bright cream)
+    weekday: "#9FE0B8",       // M T W T F (mint)
+    weekend: "#FF6B6B",       // S S (bright red)
+    weekChipBg: "#456445",    // week number chips
+    weekChipText: "#F4F1E8",
+    curWeekBg: "#E8C26A",     // current week chip (gold)
+    curWeekText: "#2B3E2B",
   },
 };
 type Theme = typeof THEMES.light;
@@ -95,7 +99,8 @@ function monthGrid(
             display: "flex", justifyContent: "center", alignItems: "center",
             color: row.isCurrentWeek ? t.curWeekText : t.weekChipText,
             background: row.isCurrentWeek ? t.curWeekBg : t.weekChipBg,
-            borderRadius: 6, fontSize: 15, fontWeight: 400
+            borderRadius: 6, fontSize: 15,
+            fontWeight: row.isCurrentWeek ? 600 : 400
           }}>{row.week}</div>
           {row.days.map((d, i) => {
             const isToday = d !== null && year === today.year &&
@@ -149,7 +154,7 @@ export async function GET(request: Request) {
         <div style={{
           width: "100%", textAlign: "center", justifyContent: "center",
           display: "flex",
-          color: t.month,
+          color: current ? t.currentMonth : t.month,
           fontSize: 24, fontWeight: 600, marginBottom: 8   // semibold
         }}>{name}</div>
 
@@ -160,7 +165,7 @@ export async function GET(request: Request) {
         }}>
           <div style={{
             width: "14%", display: "flex", justifyContent: "center",
-            color: t.header
+            color: t.wk, fontWeight: 600
           }}>Wk</div>
           {["S", "M", "T", "W", "T", "F", "S"].map((day, i) => {
             const isTodayWeekday = current && i === todayWeekday;
@@ -169,9 +174,9 @@ export async function GET(request: Request) {
               <div key={i} style={{
                 width: "12.2857%", height: 24, boxSizing: "border-box",
                 display: "flex", alignItems: "center", justifyContent: "center",
-                color: isWeekend ? t.weekend : t.header,
+                color: isWeekend ? t.weekend : t.weekday,
                 border: isTodayWeekday ? `2px solid ${RED}` : "2px solid transparent",
-                borderRadius: 5, fontWeight: 400
+                borderRadius: 5, fontWeight: 600
               }}>{day}</div>
             );
           })}
