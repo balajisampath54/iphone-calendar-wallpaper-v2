@@ -3,12 +3,45 @@ import SunCalc from "suncalc";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
+// Run close to India (Mumbai) instead of the default US region
+export const preferredRegion = ["bom1"];
 
 const INDIA_TZ = "Asia/Kolkata";
 const months = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"
 ];
+
+// Satori only renders fonts you load. SF Pro is Apple-licensed, so host the
+// font file yourself and pass it in `fonts` below; until then the fallback is used.
+const FONT = '"SF Pro Display", "SF Pro", Arial, sans-serif';
+const RED = "#FF454B";
+
+const THEMES = {
+  light: {
+    bg: "#E9E2D5",        // warm ivory
+    text: "#30343B",      // deep charcoal
+    month: "#30343B",
+    header: "#6B6F76",
+    weekend: "#A8514F",
+    weekChipBg: "#DDD5C5",
+    weekChipText: "#5A5F66",
+    curWeekBg: "#D3C7AE",
+    curWeekText: "#30343B",
+  },
+  dark: {
+    bg: "#08090C",        // near-black
+    text: "#F2F2F4",      // soft white
+    month: "#F2F2F4",
+    header: "#9DA3AB",
+    weekend: "#E7A0A0",
+    weekChipBg: "#1B1E23",
+    weekChipText: "#B8BEC6",
+    curWeekBg: "#3A3226",
+    curWeekText: "#FFF4DC",
+  },
+};
+type Theme = typeof THEMES.light;
 
 function getIndiaDate(now: Date) {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -28,8 +61,8 @@ function sundayWeekNumber(date: Date) {
 function monthGrid(
   year: number,
   monthIndex: number,
-  today: {year:number; month:number; day:number},
-  dark: boolean
+  today: { year: number; month: number; day: number },
+  t: Theme
 ) {
   const firstDay = new Date(Date.UTC(year, monthIndex, 1)).getUTCDay();
   const count = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
@@ -44,11 +77,7 @@ function monthGrid(
     const days = cells.slice(i, i + 7);
     const isCurrentWeek = monthIndex + 1 === today.month &&
       days.some(d => d !== null && d === today.day);
-    rows.push({
-      week: sundayWeekNumber(weekStart),
-      days,
-      isCurrentWeek
-    });
+    rows.push({ week: sundayWeekNumber(weekStart), days, isCurrentWeek });
   }
 
   return (
@@ -64,11 +93,9 @@ function monthGrid(
           <div style={{
             width: "14%", height: 24, boxSizing: "border-box",
             display: "flex", justifyContent: "center", alignItems: "center",
-            color: row.isCurrentWeek ? (dark ? "#fff4dc" : "#59421d") : (dark ? "#d7eee9" : "#244a45"),
-            background: row.isCurrentWeek
-              ? (dark ? "#755b36" : "#f3e4c8")
-              : (dark ? "#31534e" : "#dcece8"),
-            borderRadius: 6, fontSize: 15, fontWeight: 800
+            color: row.isCurrentWeek ? t.curWeekText : t.weekChipText,
+            background: row.isCurrentWeek ? t.curWeekBg : t.weekChipBg,
+            borderRadius: 6, fontSize: 15, fontWeight: 400
           }}>{row.week}</div>
           {row.days.map((d, i) => {
             const isToday = d !== null && year === today.year &&
@@ -77,10 +104,10 @@ function monthGrid(
               <div key={i} style={{
                 width: "12.2857%", height: 25, boxSizing: "border-box",
                 display: "flex", alignItems: "center", justifyContent: "center",
-                color: isToday ? "#ffffff" : (dark ? "#ffffff" : "#111111"),
-                background: isToday ? "#d92727" : "transparent",
+                color: isToday ? "#FFFFFF" : t.text,
+                background: isToday ? RED : "transparent",
                 borderRadius: 999, fontSize: 17,
-                fontWeight: isToday ? 800 : 700
+                fontWeight: isToday ? 600 : 400   // selected = semibold, others regular
               }}>{d ?? ""}</div>
             );
           })}
@@ -92,8 +119,9 @@ function monthGrid(
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
-  const lat = Number(searchParams.get("lat"));
-  const lon = Number(searchParams.get("lon"));
+  // Round to 2 decimals (~1 km) so nearby requests share one cached image
+  const lat = Math.round(Number(searchParams.get("lat")) * 100) / 100;
+  const lon = Math.round(Number(searchParams.get("lon")) * 100) / 100;
 
   if (!Number.isFinite(lat) || !Number.isFinite(lon) ||
       Math.abs(lat) > 90 || Math.abs(lon) > 180) {
@@ -107,8 +135,7 @@ export async function GET(request: Request) {
   const today = getIndiaDate(now);
   const solar = SunCalc.getTimes(now, lat, lon);
   const dark = now < solar.sunrise || now >= solar.sunset;
-  const bg = dark ? "#08090c" : "#ffffff";
-  const fg = dark ? "#ffffff" : "#111111";
+  const t = dark ? THEMES.dark : THEMES.light;
   const todayWeekday = new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay();
 
   const monthCards = months.map((name, index) => {
@@ -120,21 +147,20 @@ export async function GET(request: Request) {
         height: 250, boxSizing: "border-box"
       }}>
         <div style={{
-          width: "100%", textAlign: "center",
-          color: current ? "#e53935" : fg,
-          fontFamily: "Georgia, serif",
-          fontSize: 24, fontWeight: 800, marginBottom: 8
+          width: "100%", textAlign: "center", justifyContent: "center",
+          display: "flex",
+          color: t.month,
+          fontSize: 24, fontWeight: 600, marginBottom: 8   // semibold
         }}>{name}</div>
 
         <div style={{
           display: "flex", width: "100%", height: 25,
           marginBottom: 5, alignItems: "center",
-          justifyContent: "center", fontSize: 15, fontWeight: 800
+          justifyContent: "center", fontSize: 15, fontWeight: 400
         }}>
           <div style={{
-            width: "14%", textAlign: "center",
-            color: dark ? "#c4ded8" : "#456b65",
-            fontWeight: 800
+            width: "14%", display: "flex", justifyContent: "center",
+            color: t.header
           }}>Wk</div>
           {["S", "M", "T", "W", "T", "F", "S"].map((day, i) => {
             const isTodayWeekday = current && i === todayWeekday;
@@ -143,18 +169,15 @@ export async function GET(request: Request) {
               <div key={i} style={{
                 width: "12.2857%", height: 24, boxSizing: "border-box",
                 display: "flex", alignItems: "center", justifyContent: "center",
-                color: isWeekend
-                  ? (dark ? "#e7a0a0" : "#b94b4b")
-                  : (dark ? "#c4ded8" : "#456b65"),
-                background: "transparent",
-                border: isTodayWeekday ? "2px solid #d85b55" : "2px solid transparent",
-                borderRadius: 5, fontWeight: 900
+                color: isWeekend ? t.weekend : t.header,
+                border: isTodayWeekday ? `2px solid ${RED}` : "2px solid transparent",
+                borderRadius: 5, fontWeight: 400
               }}>{day}</div>
             );
           })}
         </div>
 
-        {monthGrid(today.year, index, today, dark)}
+        {monthGrid(today.year, index, today, t)}
       </div>
     );
   });
@@ -163,14 +186,15 @@ export async function GET(request: Request) {
     <div style={{
       width: "900px", height: "1950px", display: "flex",
       flexDirection: "column", alignItems: "center",
-      background: bg, color: fg, padding: "520px 55px 45px",
-      fontFamily: "Arial, sans-serif", boxSizing: "border-box"
+      background: t.bg, color: t.text, padding: "520px 55px 45px",
+      fontFamily: FONT, boxSizing: "border-box"
     }}>
       <div style={{
         width: "100%", display: "flex", justifyContent: "center",
-        textAlign: "center", fontFamily: "Georgia, serif",
-        fontSize: 46, fontWeight: 900, marginBottom: 30,
-        letterSpacing: 1
+        textAlign: "center",
+        color: RED,
+        fontSize: 48, fontWeight: 400,   // regular, ~28pt ratio
+        marginBottom: 30
       }}>{today.year}</div>
       <div style={{
         display: "flex", flexWrap: "wrap", alignContent: "flex-start",
@@ -179,6 +203,15 @@ export async function GET(request: Request) {
         {monthCards}
       </div>
     </div>,
-    { width: 900, height: 1950, headers: { "Cache-Control": "no-store, max-age=0" } }
+    {
+      width: 900,
+      height: 1950,
+      // The picture only changes at midnight and at sunrise/sunset, so let the
+      // CDN reuse it for 10 min instead of re-rendering on every request.
+      headers: {
+        "Cache-Control": "public, max-age=0, s-maxage=600, stale-while-revalidate=60",
+      },
+      // fonts: [{ name: "SF Pro", data: sfProRegular, weight: 400 }, { name: "SF Pro", data: sfProSemibold, weight: 600 }],
+    }
   );
 }
