@@ -137,18 +137,19 @@ export async function GET(request: Request) {
             fontWeight: 800
           }}>Wk</div>
           {["S", "M", "T", "W", "T", "F", "S"].map((day, i) => {
-            const isTodayWeekday = i === todayWeekday;
+            const isTodayWeekday = current && i === todayWeekday;
             const isWeekend = i === 0 || i === 6;
             return (
               <div key={i} style={{
                 width: "12.2857%", height: 24, boxSizing: "border-box",
                 display: "flex", alignItems: "center", justifyContent: "center",
                 color: isTodayWeekday
-                  ? "#ffffff"
+                  ? "#e53935"
                   : isWeekend
                     ? (dark ? "#ff9292" : "#c62828")
                     : (dark ? "#b9d2ff" : "#244fa8"),
-                background: isTodayWeekday ? "#d92727" : "transparent",
+                background: "transparent",
+                border: isTodayWeekday ? "2px solid #e53935" : "2px solid transparent",
                 borderRadius: 5, fontWeight: 900
               }}>{day}</div>
             );
