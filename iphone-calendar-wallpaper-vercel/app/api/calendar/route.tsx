@@ -64,10 +64,10 @@ function monthGrid(
           <div style={{
             width: "14%", height: 24, boxSizing: "border-box",
             display: "flex", justifyContent: "center", alignItems: "center",
-            color: row.isCurrentWeek ? "#ffffff" : (dark ? "#101827" : "#ffffff"),
+            color: row.isCurrentWeek ? (dark ? "#fff4dc" : "#59421d") : (dark ? "#d7eee9" : "#244a45"),
             background: row.isCurrentWeek
-              ? (dark ? "#e0a52e" : "#b77900")
-              : (dark ? "#9fc5ff" : "#244fa8"),
+              ? (dark ? "#755b36" : "#f3e4c8")
+              : (dark ? "#31534e" : "#dcece8"),
             borderRadius: 6, fontSize: 15, fontWeight: 800
           }}>{row.week}</div>
           {row.days.map((d, i) => {
@@ -133,7 +133,7 @@ export async function GET(request: Request) {
         }}>
           <div style={{
             width: "14%", textAlign: "center",
-            color: dark ? "#9fc5ff" : "#244fa8",
+            color: dark ? "#c4ded8" : "#456b65",
             fontWeight: 800
           }}>Wk</div>
           {["S", "M", "T", "W", "T", "F", "S"].map((day, i) => {
@@ -143,13 +143,11 @@ export async function GET(request: Request) {
               <div key={i} style={{
                 width: "12.2857%", height: 24, boxSizing: "border-box",
                 display: "flex", alignItems: "center", justifyContent: "center",
-                color: isTodayWeekday
-                  ? "#e53935"
-                  : isWeekend
-                    ? (dark ? "#ff9292" : "#c62828")
-                    : (dark ? "#b9d2ff" : "#244fa8"),
+                color: isWeekend
+                  ? (dark ? "#e7a0a0" : "#b94b4b")
+                  : (dark ? "#c4ded8" : "#456b65"),
                 background: "transparent",
-                border: isTodayWeekday ? "2px solid #e53935" : "2px solid transparent",
+                border: isTodayWeekday ? "2px solid #d85b55" : "2px solid transparent",
                 borderRadius: 5, fontWeight: 900
               }}>{day}</div>
             );
@@ -170,8 +168,9 @@ export async function GET(request: Request) {
     }}>
       <div style={{
         width: "100%", display: "flex", justifyContent: "center",
-        textAlign: "center", fontSize: 36, fontWeight: 800,
-        marginBottom: 28
+        textAlign: "center", fontFamily: "Georgia, serif",
+        fontSize: 46, fontWeight: 900, marginBottom: 30,
+        letterSpacing: 1
       }}>{today.year}</div>
       <div style={{
         display: "flex", flexWrap: "wrap", alignContent: "flex-start",
