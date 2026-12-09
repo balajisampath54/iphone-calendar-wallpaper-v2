@@ -12,7 +12,8 @@
     "next": "14.2.15",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "suncalc": "1.9.0"
+    "suncalc": "1.9.0",
+    "tz-lookup": "6.1.25"
   },
   "devDependencies": {
     "@types/node": "20.17.10",
