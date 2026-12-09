@@ -1,14 +1,12 @@
 
 import { ImageResponse } from "@vercel/og";
 import SunCalc from "suncalc";
-// @ts-ignore
-import tzlookup from "tz-lookup";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
 export const preferredRegion = ["bom1"];
 
-const DEFAULT_TZ = "Asia/Kolkata";
+const TIME_ZONE = "Asia/Kolkata";
 
 const months = [
   "January", "February", "March", "April", "May", "June",
@@ -51,9 +49,9 @@ const THEMES = {
 
 type Theme = typeof THEMES.light;
 
-function getLocalParts(now: Date, tz: string) {
+function getLocalParts(now: Date) {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz,
+    timeZone: TIME_ZONE,
     year: "numeric",
     month: "numeric",
     day: "numeric",
@@ -79,6 +77,7 @@ function getLocalParts(now: Date, tz: string) {
 function sundayWeekNumber(date: Date) {
   const year = date.getUTCFullYear();
   const jan1 = new Date(Date.UTC(year, 0, 1));
+
   const firstSunday = new Date(
     Date.UTC(year, 0, 1 - jan1.getUTCDay())
   );
@@ -227,16 +226,8 @@ export async function GET(request: Request) {
   const lat = Math.round(rawLat * 100) / 100;
   const lon = Math.round(rawLon * 100) / 100;
 
-  let tz = DEFAULT_TZ;
-
-  try {
-    tz = tzlookup(lat, lon);
-  } catch {
-    tz = DEFAULT_TZ;
-  }
-
   const now = new Date();
-  const local = getLocalParts(now, tz);
+  const local = getLocalParts(now);
 
   const today = {
     year: local.year,
