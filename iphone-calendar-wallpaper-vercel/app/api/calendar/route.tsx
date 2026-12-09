@@ -1,12 +1,13 @@
-
 import { ImageResponse } from "@vercel/og";
 import SunCalc from "suncalc";
+// @ts-ignore
+import tzlookup from "tz-lookup";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
 export const preferredRegion = ["bom1"];
 
-const TIME_ZONE = "Asia/Kolkata";
+const DEFAULT_TZ = "Asia/Kolkata";
 
 const months = [
   "January", "February", "March", "April", "May", "June",
@@ -17,41 +18,43 @@ const FONT = '"SF Pro Display", "SF Pro", Arial, sans-serif';
 const RED = "#FF454B";
 
 const THEMES = {
+  // DAYTIME: forest green
   light: {
-    bg: "#E9E2D5",
-    text: "#30343B",
-    month: "#30343B",
-    currentMonthBg: "#D8C6A3",
-    currentMonthText: "#30343B",
-    wk: "#746B5E",
-    weekday: "#596C65",
-    weekend: "#B65B5B",
-    weekChipBg: "#D5D0C5",
-    weekChipText: "#414A46",
-    curWeekBg: "#C6A86D",
-    curWeekText: "#292D32",
+    bg: "#2B3E2B",
+    text: "#F4F1E8",
+    month: "#F4F1E8",
+    currentMonthBg: "#FFD479",
+    currentMonthText: "#1F2E1F",
+    wk: "#F2E3B0",
+    weekday: "#9FE0B8",
+    weekend: "#FF6B6B",
+    weekChipBg: "#456445",
+    weekChipText: "#F4F1E8",
+    curWeekBg: "#E8C26A",
+    curWeekText: "#2B3E2B",
   },
+  // NIGHT: original black
   dark: {
-    bg: "#15191D",
-    text: "#E8E9E7",
-    month: "#E8E9E7",
-    currentMonthBg: "#6B5740",
-    currentMonthText: "#FFF2D7",
-    wk: "#C5D4CE",
-    weekday: "#B9D9CC",
-    weekend: "#E49A9A",
-    weekChipBg: "#354641",
-    weekChipText: "#E1EBE5",
-    curWeekBg: "#755D3C",
-    curWeekText: "#FFF0D0",
+    bg: "#08090C",
+    text: "#FFFFFF",
+    month: "#FFFFFF",
+    currentMonthBg: "#FFD479",
+    currentMonthText: "#08090C",
+    wk: "#F2E3B0",
+    weekday: "#B8E6D4",
+    weekend: "#FF6B6B",
+    weekChipBg: "#31534E",
+    weekChipText: "#D7EEE9",
+    curWeekBg: "#755B36",
+    curWeekText: "#FFF4DC",
   },
 };
 
 type Theme = typeof THEMES.light;
 
-function getLocalParts(now: Date) {
+function getLocalParts(now: Date, tz: string) {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: TIME_ZONE,
+    timeZone: tz,
     year: "numeric",
     month: "numeric",
     day: "numeric",
@@ -77,7 +80,6 @@ function getLocalParts(now: Date) {
 function sundayWeekNumber(date: Date) {
   const year = date.getUTCFullYear();
   const jan1 = new Date(Date.UTC(year, 0, 1));
-
   const firstSunday = new Date(
     Date.UTC(year, 0, 1 - jan1.getUTCDay())
   );
@@ -226,8 +228,16 @@ export async function GET(request: Request) {
   const lat = Math.round(rawLat * 100) / 100;
   const lon = Math.round(rawLon * 100) / 100;
 
+  let tz = DEFAULT_TZ;
+
+  try {
+    tz = tzlookup(lat, lon);
+  } catch {
+    tz = DEFAULT_TZ;
+  }
+
   const now = new Date();
-  const local = getLocalParts(now);
+  const local = getLocalParts(now, tz);
 
   const today = {
     year: local.year,
