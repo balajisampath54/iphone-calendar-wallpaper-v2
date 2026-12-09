@@ -18,35 +18,19 @@ const FONT = '"SF Pro Display", "SF Pro", Arial, sans-serif';
 const RED = "#FF454B";
 
 const THEMES = {
-  // DAYTIME: forest green
   light: {
-    bg: "#2B3E2B",
-    text: "#F4F1E8",
-    month: "#F4F1E8",
-    currentMonthBg: "#FFD479",
-    currentMonthText: "#1F2E1F",
-    wk: "#F2E3B0",
-    weekday: "#9FE0B8",
-    weekend: "#FF6B6B",
-    weekChipBg: "#456445",
-    weekChipText: "#F4F1E8",
-    curWeekBg: "#E8C26A",
-    curWeekText: "#2B3E2B",
+    bg: "#2B3E2B", text: "#F4F1E8", month: "#F4F1E8",
+    currentMonthBg: "#FFD479", currentMonthText: "#1F2E1F",
+    wk: "#F2E3B0", weekday: "#9FE0B8", weekend: "#FF6B6B",
+    weekChipBg: "#456445", weekChipText: "#F4F1E8",
+    curWeekBg: "#E8C26A", curWeekText: "#2B3E2B",
   },
-  // NIGHT: original black
   dark: {
-    bg: "#08090C",
-    text: "#FFFFFF",
-    month: "#FFFFFF",
-    currentMonthBg: "#FFD479",
-    currentMonthText: "#08090C",
-    wk: "#F2E3B0",
-    weekday: "#B8E6D4",
-    weekend: "#FF6B6B",
-    weekChipBg: "#31534E",
-    weekChipText: "#D7EEE9",
-    curWeekBg: "#755B36",
-    curWeekText: "#FFF4DC",
+    bg: "#08090C", text: "#FFFFFF", month: "#FFFFFF",
+    currentMonthBg: "#FFD479", currentMonthText: "#08090C",
+    wk: "#F2E3B0", weekday: "#B8E6D4", weekend: "#FF6B6B",
+    weekChipBg: "#31534E", weekChipText: "#D7EEE9",
+    curWeekBg: "#755B36", curWeekText: "#FFF4DC",
   },
 };
 
@@ -372,7 +356,7 @@ export async function GET(request: Request) {
     );
   });
 
-  return new ImageResponse(
+  const image = new ImageResponse(
     <div style={{
       width: "900px",
       height: "1950px",
@@ -408,13 +392,15 @@ export async function GET(request: Request) {
         {monthCards}
       </div>
     </div>,
-    {
-      width: 900,
-      height: 1950,
-      headers: {
-        "Cache-Control":
-          `public, max-age=0, s-maxage=${cacheSecs}, stale-while-revalidate=0`,
-      },
-    }
+    { width: 900, height: 1950 }
   );
+
+  // Send our own headers only (ImageResponse adds a 1-year immutable cache header by default)
+  return new Response(image.body, {
+    headers: {
+      "Content-Type": "image/png",
+      "Cache-Control":
+        `public, max-age=0, s-maxage=${cacheSecs}, stale-while-revalidate=0`,
+    },
+  });
 }
