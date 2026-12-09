@@ -18,19 +18,35 @@ const FONT = '"SF Pro Display", "SF Pro", Arial, sans-serif';
 const RED = "#FF454B";
 
 const THEMES = {
+  // DAYTIME: forest green
   light: {
-    bg: "#2B3E2B", text: "#F4F1E8", month: "#F4F1E8",
-    currentMonthBg: "#FFD479", currentMonthText: "#1F2E1F",
-    wk: "#F2E3B0", weekday: "#9FE0B8", weekend: "#FF6B6B",
-    weekChipBg: "#456445", weekChipText: "#F4F1E8",
-    curWeekBg: "#E8C26A", curWeekText: "#2B3E2B",
+    bg: "#2B3E2B",
+    text: "#F4F1E8",
+    month: "#F4F1E8",
+    currentMonthBg: "#FFD479",
+    currentMonthText: "#1F2E1F",
+    wk: "#F2E3B0",
+    weekday: "#9FE0B8",
+    weekend: "#FF5A5F",
+    weekChipBg: "#456445",
+    weekChipText: "#F4F1E8",
+    curWeekBg: "#E8C26A",
+    curWeekText: "#2B3E2B",
   },
+  // NIGHT: original black
   dark: {
-    bg: "#08090C", text: "#FFFFFF", month: "#FFFFFF",
-    currentMonthBg: "#FFD479", currentMonthText: "#08090C",
-    wk: "#F2E3B0", weekday: "#B8E6D4", weekend: "#FF6B6B",
-    weekChipBg: "#31534E", weekChipText: "#D7EEE9",
-    curWeekBg: "#755B36", curWeekText: "#FFF4DC",
+    bg: "#08090C",
+    text: "#FFFFFF",
+    month: "#FFFFFF",
+    currentMonthBg: "#FFD479",
+    currentMonthText: "#08090C",
+    wk: "#F2E3B0",
+    weekday: "#B8E6D4",
+    weekend: "#FF5A5F",
+    weekChipBg: "#31534E",
+    weekChipText: "#D7EEE9",
+    curWeekBg: "#755B36",
+    curWeekText: "#FFF4DC",
   },
 };
 
@@ -136,13 +152,13 @@ function monthGrid(
         <div key={rowIndex} style={{
           display: "flex",
           width: "100%",
-          height: 26,
+          height: 28,
           alignItems: "center",
           justifyContent: "center",
         }}>
           <div style={{
             width: "14%",
-            height: 24,
+            height: 26,
             boxSizing: "border-box",
             display: "flex",
             justifyContent: "center",
@@ -154,8 +170,8 @@ function monthGrid(
               ? t.curWeekBg
               : t.weekChipBg,
             borderRadius: 6,
-            fontSize: 13,
-            fontWeight: 600,
+            fontSize: 15,
+            fontWeight: 700,
           }}>
             {row.week}
           </div>
@@ -170,18 +186,31 @@ function monthGrid(
             return (
               <div key={i} style={{
                 width: "12.2857%",
-                height: 25,
-                boxSizing: "border-box",
+                height: 28,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: isToday ? "#FFFFFF" : t.text,
-                background: isToday ? RED : "transparent",
-                borderRadius: 999,
-                fontSize: 13,
-                fontWeight: isToday ? 600 : 400,
+                color: t.text,
+                fontSize: 16,
+                fontWeight: 400,
               }}>
-                {d ?? ""}
+                {isToday ? (
+                  <div style={{
+                    width: 28,
+                    height: 28,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    background: RED,
+                    borderRadius: 999,
+                    color: "#FFFFFF",
+                    fontWeight: 700,
+                  }}>
+                    {d}
+                  </div>
+                ) : (
+                  d ?? ""
+                )}
               </div>
             );
           })}
@@ -275,7 +304,7 @@ export async function GET(request: Request) {
         alignItems: "center",
         padding: "5px 8px 7px",
         width: "33.3333%",
-        height: 250,
+        height: 266,
         boxSizing: "border-box",
       }}>
         <div style={{
@@ -292,9 +321,9 @@ export async function GET(request: Request) {
             background: current
               ? t.currentMonthBg
               : "transparent",
-            padding: current ? "0px 16px" : "0px",
+            padding: current ? "0px 18px" : "0px",
             borderRadius: 999,
-            fontSize: 19,
+            fontSize: 22,
             fontWeight: 600,
           }}>
             {name}
@@ -304,19 +333,19 @@ export async function GET(request: Request) {
         <div style={{
           display: "flex",
           width: "100%",
-          height: 25,
+          height: 28,
           marginBottom: 5,
           alignItems: "center",
           justifyContent: "center",
-          fontSize: 12,
-          fontWeight: 600,
+          fontSize: 14,
+          fontWeight: 700,
         }}>
           <div style={{
             width: "14%",
             display: "flex",
             justifyContent: "center",
             color: t.wk,
-            fontWeight: 600,
+            fontWeight: 700,
           }}>
             Wk
           </div>
@@ -331,7 +360,7 @@ export async function GET(request: Request) {
             return (
               <div key={i} style={{
                 width: "12.2857%",
-                height: 24,
+                height: 26,
                 boxSizing: "border-box",
                 display: "flex",
                 alignItems: "center",
@@ -339,11 +368,12 @@ export async function GET(request: Request) {
                 color: isWeekend
                   ? t.weekend
                   : t.weekday,
-                border: isTodayWeekday
-                  ? `1px solid ${RED}`
-                  : "1px solid transparent",
-                borderRadius: 5,
-                fontWeight: 600,
+                borderRadius: 6,
+                fontWeight: 700,
+                // Only the current weekday gets a border: borders on all cells make rendering ~60x slower
+                ...(isTodayWeekday
+                  ? { border: `2px solid ${RED}` }
+                  : {}),
               }}>
                 {day}
               </div>
@@ -375,9 +405,9 @@ export async function GET(request: Request) {
         justifyContent: "center",
         textAlign: "center",
         color: RED,
-        fontSize: 37,
+        fontSize: 44,
         fontWeight: 400,
-        marginBottom: 30,
+        marginBottom: 26,
       }}>
         {today.year}
       </div>
