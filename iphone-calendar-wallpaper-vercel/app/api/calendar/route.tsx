@@ -1,12 +1,14 @@
 import { ImageResponse } from "@vercel/og";
 import SunCalc from "suncalc";
+// @ts-ignore (tz-lookup has no types)
+import tzlookup from "tz-lookup";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
 // Run close to India (Mumbai) instead of the default US region
 export const preferredRegion = ["bom1"];
 
-const INDIA_TZ = "Asia/Kolkata";
+const DEFAULT_TZ = "Asia/Kolkata"; // used only if the time zone lookup fails
 const months = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"
@@ -51,12 +53,17 @@ const THEMES = {
 };
 type Theme = typeof THEMES.light;
 
-function getIndiaDate(now: Date) {
+// Local date and time in the time zone of the given coordinates
+function getLocalParts(now: Date, tz: string) {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: INDIA_TZ, year: "numeric", month: "numeric", day: "numeric"
+    timeZone: tz, year: "numeric", month: "numeric", day: "numeric",
+    hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23"
   }).formatToParts(now);
   const get = (type: string) => Number(parts.find(p => p.type === type)?.value);
-  return { year: get("year"), month: get("month"), day: get("day") };
+  return {
+    year: get("year"), month: get("month"), day: get("day"),
+    hour: get("hour"), minute: get("minute"), second: get("second")
+  };
 }
 
 function sundayWeekNumber(date: Date) {
@@ -140,12 +147,26 @@ export async function GET(request: Request) {
     );
   }
 
+  // Time zone of the person's location (works for any country)
+  let tz = DEFAULT_TZ;
+  try { tz = tzlookup(lat, lon); } catch {}
+
   const now = new Date();
-  const today = getIndiaDate(now);
+  const local = getLocalParts(now, tz);
+  const today = { year: local.year, month: local.month, day: local.day };
   const solar = SunCalc.getTimes(now, lat, lon);
   const dark = now < solar.sunrise || now >= solar.sunset;
   const t = dark ? THEMES.dark : THEMES.light;
   const todayWeekday = new Date(Date.UTC(today.year, today.month - 1, today.day)).getUTCDay();
+
+  // Cache only until the next change: local midnight, sunrise or sunset (max 10 min)
+  const nowMs = now.getTime();
+  const secsToMidnight = Math.max(1, 86400 - (local.hour * 3600 + local.minute * 60 + local.second) - 1);
+  const secsToSun = [solar.sunrise, solar.sunset]
+    .map(d => d.getTime())
+    .filter(ms => Number.isFinite(ms) && ms > nowMs)
+    .map(ms => Math.floor((ms - nowMs) / 1000));
+  const cacheSecs = Math.max(1, Math.min(600, secsToMidnight, ...secsToSun));
 
   const monthCards = months.map((name, index) => {
     const current = index + 1 === today.month;
@@ -222,10 +243,8 @@ export async function GET(request: Request) {
     {
       width: 900,
       height: 1950,
-      // The picture only changes at midnight and at sunrise/sunset, so let the
-      // CDN reuse it for 10 min instead of re-rendering on every request.
       headers: {
-        "Cache-Control": "public, max-age=0, s-maxage=600, stale-while-revalidate=60",
+        "Cache-Control": `public, max-age=0, s-maxage=${cacheSecs}, stale-while-revalidate=0`,
       },
       // fonts: [{ name: "SF Pro", data: sfProRegular, weight: 400 }, { name: "SF Pro", data: sfProSemibold, weight: 600 }],
     }
