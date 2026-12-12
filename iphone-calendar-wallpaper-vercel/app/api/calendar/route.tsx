@@ -17,13 +17,6 @@ const months = [
   "July", "August", "September", "October", "November", "December"
 ];
 
-const MONTHS_SHORT = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
-];
-
-// ---- Upcoming holidays ----
-
 const HOLIDAY_WINDOW_DAYS = 21;
 const HOLIDAY_MAX_LINES = 4;
 
@@ -84,7 +77,6 @@ function upcomingHolidays(from: {
 
   const found: Array<{
     time: number;
-    month: number;
     day: number;
     name: string;
   }> = [];
@@ -101,9 +93,8 @@ function upcomingHolidays(from: {
       if (time >= start && time <= end) {
         found.push({
           time,
-          month: m,
           day: d,
-          name
+          name,
         });
       }
     }
@@ -111,21 +102,13 @@ function upcomingHolidays(from: {
 
   found.sort((a, b) => a.time - b.time);
 
-  return found.slice(0, HOLIDAY_MAX_LINES).map(h => {
-    const away = Math.round((h.time - start) / DAY);
-
-    return {
-      date: String(h.day).padStart(2, "0"),
-      name: h.name.toLowerCase(),
-      when: away === 0 ? "today" : `in ${away}d`,
-    };
-  });
+  return found.slice(0, HOLIDAY_MAX_LINES).map(h => ({
+    date: String(h.day).padStart(2, "0"),
+    name: h.name,
+  }));
 }
 
 // ---- Tamil calendar ----
-
-// Correct Tamil solar month order:
-// Mesha = Chithirai, Rishabha = Vaikasi ... Meena = Panguni.
 
 const TAMIL_MONTHS = [
   "சித்திரை",
@@ -143,9 +126,7 @@ const TAMIL_MONTHS = [
 ];
 
 function getTropicalSunLongitude(date: Date): number {
-  const jd =
-    date.getTime() / 86400000 + 2440587.5;
-
+  const jd = date.getTime() / 86400000 + 2440587.5;
   const T = (jd - 2451545.0) / 36525;
   const rad = Math.PI / 180;
 
@@ -293,7 +274,6 @@ function findPreviousSankranti(
 
   let high = target.getTime();
   let low = high - SIX_HOURS;
-
   let found = false;
 
   for (let i = 0; i < 200; i++) {
@@ -342,11 +322,7 @@ function getTamilDate(
   );
 
   const sign = getSunSign(target);
-
-  const sankranti = findPreviousSankranti(
-    target,
-    sign
-  );
+  const sankranti = findPreviousSankranti(target, sign);
 
   const ingressKey = getDateKey(sankranti, tz);
   const ingressParts = getLocalParts(sankranti, tz);
@@ -376,11 +352,8 @@ function getTamilDate(
     String(selected.day).padStart(2, "0"),
   ].join("-");
 
-  const [sy, sm, sd] =
-    monthStart.split("-").map(Number);
-
-  const [ey, em, ed] =
-    selectedKey.split("-").map(Number);
+  const [sy, sm, sd] = monthStart.split("-").map(Number);
+  const [ey, em, ed] = selectedKey.split("-").map(Number);
 
   const startUTC = Date.UTC(sy, sm - 1, sd);
   const endUTC = Date.UTC(ey, em - 1, ed);
@@ -622,7 +595,6 @@ function readInt(
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
 
-  // Tamil date enabled only with ?tamil=true
   const tamilEnabled =
     (searchParams.get("tamil") || "").toLowerCase() === "true";
 
@@ -676,7 +648,7 @@ export async function GET(request: Request) {
 
   if (qDay.bad || qMonth.bad || qYear.bad) {
     return new Response(
-      "Invalid date. day, month and year must be whole numbers, e.g. ?day=1&month=9&year=2030",
+      "Invalid date. day, month and year must be whole numbers.",
       { status: 400 }
     );
   }
@@ -725,7 +697,10 @@ export async function GET(request: Request) {
 
   // ---- Tamil date ----
 
-  let tamilDate = null;
+  let tamilDate: {
+    day: number;
+    month: string;
+  } | null = null;
 
   if (tamilEnabled) {
     try {
@@ -920,14 +895,14 @@ export async function GET(request: Request) {
   if (tamilEnabled) {
     try {
       const fontResponse = await fetch(
-        "https://raw.githubusercontent.com/openmaptiles/fonts/master/noto-sans/NotoSansTamil-Regular.ttf"
+        "https://raw.githubusercontent.com/notofonts/noto-fonts/main/hinted/ttf/NotoSansTamil/NotoSansTamil-Regular.ttf"
       );
 
       if (fontResponse.ok) {
         tamilFont = await fontResponse.arrayBuffer();
       }
     } catch {
-      // Calendar can still render if the font server is unavailable.
+      tamilFont = undefined;
     }
   }
 
@@ -981,7 +956,6 @@ export async function GET(request: Request) {
         fontSize: 26,
         fontWeight: 700,
       }}>
-
         <div style={{
           display: "flex",
           color: t.currentMonthBg,
@@ -1018,7 +992,7 @@ export async function GET(request: Request) {
               display: "flex",
               color: t.text,
               fontSize: 23,
-              fontWeight: 700,
+              fontWeight: 400,
               fontFamily: tamilFont
                 ? "Noto Sans Tamil"
                 : FONT,
@@ -1029,8 +1003,8 @@ export async function GET(request: Request) {
         )}
       </div>
 
-      {/* Upcoming holidays - EXACTLY TWO LINES */}
-      {holidays.length > 0 ? (
+      {/* Upcoming holidays - exactly two rows */}
+      {holidays.length > 0 && (
         <div style={{
           display: "flex",
           flexDirection: "column",
@@ -1081,8 +1055,7 @@ export async function GET(request: Request) {
             );
           })}
         </div>
-      ) : null}
-
+      )}
     </div>,
     {
       width: 900,
@@ -1101,8 +1074,6 @@ export async function GET(request: Request) {
         : {}),
     }
   );
-
-  // ---- Response ----
 
   return new Response(image.body, {
     headers: {
