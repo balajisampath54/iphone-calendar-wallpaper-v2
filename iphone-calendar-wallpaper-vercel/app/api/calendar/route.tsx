@@ -226,17 +226,16 @@ function monthGrid(
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
 
-  // lat/lon are optional: without them we use the default location.
-  // They only decide the time zone (today's date) and the sun-based fallback.
-  const hasCoords =
-    searchParams.has("lat") && searchParams.has("lon");
+  // lat/lon are optional: without them (or if either is missing or empty,
+  // e.g. "?lat=&lon=" when the phone could not get a location) we use the
+  // default location. They only decide the time zone (today's date) and the
+  // sun-based fallback.
+  const latParam = (searchParams.get("lat") ?? "").trim();
+  const lonParam = (searchParams.get("lon") ?? "").trim();
+  const hasCoords = latParam !== "" && lonParam !== "";
 
-  const rawLat = hasCoords
-    ? Number(searchParams.get("lat"))
-    : DEFAULT_LAT;
-  const rawLon = hasCoords
-    ? Number(searchParams.get("lon"))
-    : DEFAULT_LON;
+  const rawLat = hasCoords ? Number(latParam) : DEFAULT_LAT;
+  const rawLon = hasCoords ? Number(lonParam) : DEFAULT_LON;
 
   if (
     !Number.isFinite(rawLat) ||
