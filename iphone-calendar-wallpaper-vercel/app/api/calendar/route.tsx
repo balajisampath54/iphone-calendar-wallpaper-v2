@@ -1,3 +1,4 @@
+
 import { ImageResponse } from "@vercel/og";
 import SunCalc from "suncalc";
 // @ts-ignore
@@ -8,7 +9,6 @@ export const dynamic = "force-dynamic";
 export const preferredRegion = ["bom1"];
 
 const DEFAULT_TZ = "Asia/Kolkata";
-// Used when the request has no lat/lon (Cyber Hub, Gurugram)
 const DEFAULT_LAT = 28.49;
 const DEFAULT_LON = 77.09;
 
@@ -17,11 +17,25 @@ const months = [
   "July", "August", "September", "October", "November", "December"
 ];
 
+const TAMIL_MONTHS = [
+  "சித்திரை",
+  "வைகாசி",
+  "ஆனி",
+  "ஆடி",
+  "ஆவணி",
+  "புரட்டாசி",
+  "ஐப்பசி",
+  "கார்த்திகை",
+  "மார்கழி",
+  "தை",
+  "மாசி",
+  "பங்குனி",
+];
+
 const FONT = '"SF Pro Display", "SF Pro", Arial, sans-serif';
 const RED = "#FF454B";
 
 const THEMES = {
-  // DAYTIME: forest green
   light: {
     bg: "#2B3E2B",
     text: "#F4F1E8",
@@ -36,7 +50,6 @@ const THEMES = {
     curWeekBg: "#E8C26A",
     curWeekText: "#2B3E2B",
   },
-  // NIGHT: original black
   dark: {
     bg: "#08090C",
     text: "#FFFFFF",
@@ -80,9 +93,263 @@ function getLocalParts(now: Date, tz: string) {
   };
 }
 
+// Convert a local date/time into a UTC Date.
+function localDateToUTC(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  tz: string
+): Date {
+  const target = Date.UTC(year, month - 1, day, hour);
+  let result = target;
+
+  for (let i = 0; i < 3; i++) {
+    const parts = getLocalParts(new Date(result), tz);
+
+    const represented = Date.UTC(
+      parts.year,
+      parts.month - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+      parts.second
+    );
+
+    const desired = Date.UTC(year, month - 1, day, hour);
+
+    result += desired - represented;
+  }
+
+  return new Date(result);
+}
+
+function getDateKey(date: Date, tz: string): string {
+  const p = getLocalParts(date, tz);
+
+  return [
+    p.year,
+    String(p.month).padStart(2, "0"),
+    String(p.day).padStart(2, "0"),
+  ].join("-");
+}
+
+function addLocalDays(
+  dateKey: string,
+  amount: number
+): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+
+  const date = new Date(
+    Date.UTC(y, m - 1, d + amount)
+  );
+
+  return [
+    date.getUTCFullYear(),
+    String(date.getUTCMonth() + 1).padStart(2, "0"),
+    String(date.getUTCDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+// Sun's apparent tropical longitude.
+function getTropicalSunLongitude(date: Date): number {
+  const jd = date.getTime() / 86400000 + 2440587.5;
+  const T = (jd - 2451545.0) / 36525;
+
+  const L0 =
+    280.46646 +
+    T * (36000.76983 + T * 0.0003032);
+
+  const M =
+    357.52911 +
+    T * (35999.05029 - 0.0001537 * T);
+
+  const rad = Math.PI / 180;
+
+  const C =
+    Math.sin(M * rad) *
+      (1.914602 - T * (0.004817 + 0.000014 * T)) +
+    Math.sin(2 * M * rad) *
+      (0.019993 - 0.000101 * T) +
+    Math.sin(3 * M * rad) * 0.000289;
+
+  const omega = 125.04 - 1934.136 * T;
+
+  let longitude =
+    L0 + C - 0.00569 -
+    0.00478 * Math.sin(omega * rad);
+
+  longitude = ((longitude % 360) + 360) % 360;
+
+  return longitude;
+}
+
+// Approximate Lahiri ayanamsa.
+function getLahiriAyanamsa(date: Date): number {
+  const year =
+    date.getUTCFullYear() +
+    date.getUTCMonth() / 12;
+
+  return 23.85675 + (year - 2000) * 0.013968;
+}
+
+// Sidereal longitude of the Sun.
+function getSiderealSunLongitude(date: Date): number {
+  const tropical = getTropicalSunLongitude(date);
+  const ayanamsa = getLahiriAyanamsa(date);
+
+  return (
+    (tropical - ayanamsa + 360) % 360
+  );
+}
+
+// Sun's sidereal zodiac sign: 0 = Mesha, 1 = Rishabha, etc.
+function getSunSign(date: Date): number {
+  return Math.floor(
+    getSiderealSunLongitude(date) / 30
+  );
+}
+
+// Find the exact approximate moment the Sun enters
+// its current sidereal zodiac sign.
+function findPreviousSankranti(
+  target: Date,
+  currentSign: number
+): Date {
+  const SIX_HOURS = 6 * 60 * 60 * 1000;
+
+  let high = target.getTime();
+  let low = high - SIX_HOURS;
+
+  // Search backwards until we find the previous sign.
+  let found = false;
+
+  for (let i = 0; i < 200; i++) {
+    if (getSunSign(new Date(low)) !== currentSign) {
+      found = true;
+      break;
+    }
+
+    high = low;
+    low -= SIX_HOURS;
+  }
+
+  if (!found) {
+    throw new Error("Unable to find previous Sankranti");
+  }
+
+  // Binary search for the ingress time.
+  for (let i = 0; i < 45; i++) {
+    const mid = (low + high) / 2;
+
+    if (getSunSign(new Date(mid)) === currentSign) {
+      high = mid;
+    } else {
+      low = mid;
+    }
+  }
+
+  return new Date(high);
+}
+
+// Calculate the Tamil solar date for a selected Gregorian date.
+function getTamilDate(
+  selected: { year: number; month: number; day: number },
+  lat: number,
+  lon: number,
+  tz: string
+) {
+  // Use local noon to identify the solar sign of the selected day.
+  const target = localDateToUTC(
+    selected.year,
+    selected.month,
+    selected.day,
+    12,
+    tz
+  );
+
+  const sign = getSunSign(target);
+
+  // Find the latest solar ingress.
+  const sankranti = findPreviousSankranti(
+    target,
+    sign
+  );
+
+  // Find the local calendar date of the ingress.
+  const ingressDateKey = getDateKey(
+    sankranti,
+    tz
+  );
+
+  const ingressParts = getLocalParts(
+    sankranti,
+    tz
+  );
+
+  // Get sunset for the ingress's local calendar date.
+  const localNoon = localDateToUTC(
+    ingressParts.year,
+    ingressParts.month,
+    ingressParts.day,
+    12,
+    tz
+  );
+
+  const solarTimes = SunCalc.getTimes(
+    localNoon,
+    lat,
+    lon
+  );
+
+  // Traditional Tamil rule:
+  // Ingress before sunset -> same day.
+  // Ingress after sunset -> following day.
+  const monthStartKey =
+    sankranti.getTime() < solarTimes.sunset.getTime()
+      ? ingressDateKey
+      : addLocalDays(ingressDateKey, 1);
+
+  const selectedKey = [
+    selected.year,
+    String(selected.month).padStart(2, "0"),
+    String(selected.day).padStart(2, "0"),
+  ].join("-");
+
+  const [startYear, startMonth, startDay] =
+    monthStartKey.split("-").map(Number);
+
+  const [endYear, endMonth, endDay] =
+    selectedKey.split("-").map(Number);
+
+  const startUTC = Date.UTC(
+    startYear,
+    startMonth - 1,
+    startDay
+  );
+
+  const endUTC = Date.UTC(
+    endYear,
+    endMonth - 1,
+    endDay
+  );
+
+  const dayNumber =
+    Math.round((endUTC - startUTC) / 86400000) + 1;
+
+  return {
+    day: dayNumber,
+    month: TAMIL_MONTHS[sign],
+  };
+}
+
 function sundayWeekNumber(date: Date) {
   const year = date.getUTCFullYear();
-  const jan1 = new Date(Date.UTC(year, 0, 1));
+
+  const jan1 = new Date(
+    Date.UTC(year, 0, 1)
+  );
+
   const firstSunday = new Date(
     Date.UTC(year, 0, 1 - jan1.getUTCDay())
   );
@@ -223,28 +490,47 @@ function monthGrid(
   );
 }
 
-// Reads an optional whole-number query parameter.
-// Missing or empty -> value null (use the default). Not a whole number -> bad.
+// Read optional whole-number query parameters.
 function readInt(params: URLSearchParams, name: string) {
   const raw = (params.get(name) ?? "").trim();
-  if (raw === "") return { value: null as number | null, bad: false };
-  if (!/^-?\d+$/.test(raw)) return { value: null as number | null, bad: true };
-  return { value: Number(raw), bad: false };
+
+  if (raw === "") {
+    return {
+      value: null as number | null,
+      bad: false,
+    };
+  }
+
+  if (!/^-?\d+$/.test(raw)) {
+    return {
+      value: null as number | null,
+      bad: true,
+    };
+  }
+
+  return {
+    value: Number(raw),
+    bad: false,
+  };
 }
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
 
-  // lat/lon are optional: without them (or if either is missing or empty,
-  // e.g. "?lat=&lon=" when the phone could not get a location) we use the
-  // default location. They only decide the time zone (today's date) and the
-  // sun-based fallback.
+  // Location
   const latParam = (searchParams.get("lat") ?? "").trim();
   const lonParam = (searchParams.get("lon") ?? "").trim();
-  const hasCoords = latParam !== "" && lonParam !== "";
 
-  const rawLat = hasCoords ? Number(latParam) : DEFAULT_LAT;
-  const rawLon = hasCoords ? Number(lonParam) : DEFAULT_LON;
+  const hasCoords =
+    latParam !== "" && lonParam !== "";
+
+  const rawLat = hasCoords
+    ? Number(latParam)
+    : DEFAULT_LAT;
+
+  const rawLon = hasCoords
+    ? Number(lonParam)
+    : DEFAULT_LON;
 
   if (
     !Number.isFinite(rawLat) ||
@@ -272,16 +558,14 @@ export async function GET(request: Request) {
   const now = new Date();
   const local = getLocalParts(now, tz);
 
-  // Optional custom date: ?day=1&month=9&year=2030
-  // Any of the three can be left out; a missing one uses today's value.
-  // e.g. ?month=9 shows 13 September of the current year (if today is the 13th).
+  // Custom date parameters.
   const qDay = readInt(searchParams, "day");
   const qMonth = readInt(searchParams, "month");
   const qYear = readInt(searchParams, "year");
 
   if (qDay.bad || qMonth.bad || qYear.bad) {
     return new Response(
-      "Invalid date. day, month and year must be whole numbers, e.g. ?day=1&month=9&year=2030",
+      "Invalid date. day, month and year must be whole numbers.",
       { status: 400 }
     );
   }
@@ -290,53 +574,87 @@ export async function GET(request: Request) {
   const year = qYear.value ?? local.year;
 
   if (month < 1 || month > 12) {
-    return new Response("Invalid month. Use 1 to 12.", { status: 400 });
+    return new Response(
+      "Invalid month. Use 1 to 12.",
+      { status: 400 }
+    );
   }
 
   if (year < 1900 || year > 2200) {
-    return new Response("Invalid year. Use 1900 to 2200.", { status: 400 });
+    return new Response(
+      "Invalid year. Use 1900 to 2200.",
+      { status: 400 }
+    );
   }
 
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const daysInMonth = new Date(
+    Date.UTC(year, month, 0)
+  ).getUTCDate();
 
   let day: number;
 
   if (qDay.value === null) {
-    // No day given: use today's day, but never past the end of the month
-    // (e.g. today is the 31st and month=9 -> 30 September).
     day = Math.min(local.day, daysInMonth);
   } else {
-    if (qDay.value < 1 || qDay.value > daysInMonth) {
+    if (
+      qDay.value < 1 ||
+      qDay.value > daysInMonth
+    ) {
       return new Response(
         `Invalid day. That month has ${daysInMonth} days.`,
         { status: 400 }
       );
     }
+
     day = qDay.value;
   }
 
-  const today = { year, month, day };
+  const today = {
+    year,
+    month,
+    day,
+  };
 
-  // Year progress for the selected date:
-  // days left = days from the selected date to the end of that year
-  // percent   = share of the year completed (rounded down)
+  // Tamil date for the selected calendar date.
+  const tamilDate = getTamilDate(
+    today,
+    lat,
+    lon,
+    tz
+  );
+
+  // Year progress.
   const dayOfYear =
     Math.round(
-      (Date.UTC(today.year, today.month - 1, today.day) -
-        Date.UTC(today.year, 0, 1)) / 86400000
+      (
+        Date.UTC(today.year, today.month - 1, today.day) -
+        Date.UTC(today.year, 0, 1)
+      ) / 86400000
     ) + 1;
+
   const daysInYear = Math.round(
-    (Date.UTC(today.year + 1, 0, 1) - Date.UTC(today.year, 0, 1)) / 86400000
+    (
+      Date.UTC(today.year + 1, 0, 1) -
+      Date.UTC(today.year, 0, 1)
+    ) / 86400000
   );
+
   const daysLeft = daysInYear - dayOfYear;
-  const percentDone = Math.floor((dayOfYear / daysInYear) * 100);
 
-  const solar = SunCalc.getTimes(now, lat, lon);
+  const percentDone = Math.floor(
+    (dayOfYear / daysInYear) * 100
+  );
 
-  // theme=day   -> green (daytime)
-  // theme=night -> black (night)
-  // anything else / missing -> decide from sunrise and sunset
-  const forced = (searchParams.get("theme") || "").toLowerCase();
+  // Sunrise and sunset.
+  const solar = SunCalc.getTimes(
+    now,
+    lat,
+    lon
+  );
+
+  const forced = (
+    searchParams.get("theme") || ""
+  ).toLowerCase();
 
   const dark =
     forced === "night"
@@ -358,8 +676,11 @@ export async function GET(request: Request) {
   const secsToMidnight = Math.max(
     1,
     86400 -
-    (local.hour * 3600 + local.minute * 60 + local.second) -
-    1
+    (
+      local.hour * 3600 +
+      local.minute * 60 +
+      local.second
+    ) - 1
   );
 
   const secsToSun = [
@@ -375,6 +696,7 @@ export async function GET(request: Request) {
     Math.min(600, secsToMidnight, ...secsToSun)
   );
 
+  // Calendar months.
   const monthCards = months.map((name, index) => {
     const current = index + 1 === today.month;
 
@@ -402,7 +724,9 @@ export async function GET(request: Request) {
             background: current
               ? t.currentMonthBg
               : "transparent",
-            padding: current ? "0px 18px" : "0px",
+            padding: current
+              ? "0px 18px"
+              : "0px",
             borderRadius: 999,
             fontSize: 22,
             fontWeight: 600,
@@ -431,7 +755,7 @@ export async function GET(request: Request) {
             Wk
           </div>
 
-          {["S", "M", "T", "W", "T", "F", "S"].map((day, i) => {
+          {["S", "M", "T", "W", "T", "F", "S"].map((dayName, i) => {
             const isTodayWeekday =
               current && i === todayWeekday;
 
@@ -451,12 +775,11 @@ export async function GET(request: Request) {
                   : t.weekday,
                 borderRadius: 6,
                 fontWeight: 700,
-                // Only the current weekday gets a border: borders on all cells make rendering ~60x slower
                 ...(isTodayWeekday
                   ? { border: `2px solid ${RED}` }
                   : {}),
               }}>
-                {day}
+                {dayName}
               </div>
             );
           })}
@@ -467,6 +790,7 @@ export async function GET(request: Request) {
     );
   });
 
+  // Image generation.
   const image = new ImageResponse(
     <div style={{
       width: "900px",
@@ -503,6 +827,7 @@ export async function GET(request: Request) {
         {monthCards}
       </div>
 
+      {/* FOOTER */}
       <div style={{
         display: "flex",
         alignItems: "center",
@@ -511,21 +836,58 @@ export async function GET(request: Request) {
         fontSize: 26,
         fontWeight: 700,
       }}>
-        <div style={{ display: "flex", color: t.currentMonthBg }}>
+        {/* Days remaining */}
+        <div style={{
+          display: "flex",
+          color: t.currentMonthBg,
+        }}>
           {`${daysLeft}d left`}
         </div>
-        <div style={{ display: "flex", color: t.wk, margin: "0 14px" }}>
+
+        {/* Separator */}
+        <div style={{
+          display: "flex",
+          color: t.wk,
+          margin: "0 14px",
+        }}>
           ·
         </div>
-        <div style={{ display: "flex", color: t.weekday }}>
+
+        {/* Year progress */}
+        <div style={{
+          display: "flex",
+          color: t.weekday,
+        }}>
           {`${percentDone}%`}
+        </div>
+
+        {/* Separator */}
+        <div style={{
+          display: "flex",
+          color: t.wk,
+          margin: "0 14px",
+        }}>
+          ·
+        </div>
+
+        {/* Tamil date */}
+        <div style={{
+          display: "flex",
+          color: t.text,
+          fontSize: 23,
+          fontWeight: 700,
+        }}>
+          {`${tamilDate.day}-${tamilDate.month}`}
         </div>
       </div>
     </div>,
-    { width: 900, height: 1950 }
+    {
+      width: 900,
+      height: 1950,
+    }
   );
 
-  // Send our own headers only (ImageResponse adds a 1-year immutable cache header by default)
+  // Cache headers.
   return new Response(image.body, {
     headers: {
       "Content-Type": "image/png",
