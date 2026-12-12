@@ -223,6 +223,15 @@ function monthGrid(
   );
 }
 
+// Reads an optional whole-number query parameter.
+// Missing or empty -> value null (use the default). Not a whole number -> bad.
+function readInt(params: URLSearchParams, name: string) {
+  const raw = (params.get(name) ?? "").trim();
+  if (raw === "") return { value: null as number | null, bad: false };
+  if (!/^-?\d+$/.test(raw)) return { value: null as number | null, bad: true };
+  return { value: Number(raw), bad: false };
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
 
@@ -263,11 +272,64 @@ export async function GET(request: Request) {
   const now = new Date();
   const local = getLocalParts(now, tz);
 
-  const today = {
-    year: local.year,
-    month: local.month,
-    day: local.day,
-  };
+  // Optional custom date: ?day=1&month=9&year=2030
+  // Any of the three can be left out; a missing one uses today's value.
+  // e.g. ?month=9 shows 13 September of the current year (if today is the 13th).
+  const qDay = readInt(searchParams, "day");
+  const qMonth = readInt(searchParams, "month");
+  const qYear = readInt(searchParams, "year");
+
+  if (qDay.bad || qMonth.bad || qYear.bad) {
+    return new Response(
+      "Invalid date. day, month and year must be whole numbers, e.g. ?day=1&month=9&year=2030",
+      { status: 400 }
+    );
+  }
+
+  const month = qMonth.value ?? local.month;
+  const year = qYear.value ?? local.year;
+
+  if (month < 1 || month > 12) {
+    return new Response("Invalid month. Use 1 to 12.", { status: 400 });
+  }
+
+  if (year < 1900 || year > 2200) {
+    return new Response("Invalid year. Use 1900 to 2200.", { status: 400 });
+  }
+
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+  let day: number;
+
+  if (qDay.value === null) {
+    // No day given: use today's day, but never past the end of the month
+    // (e.g. today is the 31st and month=9 -> 30 September).
+    day = Math.min(local.day, daysInMonth);
+  } else {
+    if (qDay.value < 1 || qDay.value > daysInMonth) {
+      return new Response(
+        `Invalid day. That month has ${daysInMonth} days.`,
+        { status: 400 }
+      );
+    }
+    day = qDay.value;
+  }
+
+  const today = { year, month, day };
+
+  // Year progress for the selected date:
+  // days left = days from the selected date to the end of that year
+  // percent   = share of the year completed (rounded down)
+  const dayOfYear =
+    Math.round(
+      (Date.UTC(today.year, today.month - 1, today.day) -
+        Date.UTC(today.year, 0, 1)) / 86400000
+    ) + 1;
+  const daysInYear = Math.round(
+    (Date.UTC(today.year + 1, 0, 1) - Date.UTC(today.year, 0, 1)) / 86400000
+  );
+  const daysLeft = daysInYear - dayOfYear;
+  const percentDone = Math.floor((dayOfYear / daysInYear) * 100);
 
   const solar = SunCalc.getTimes(now, lat, lon);
 
@@ -439,6 +501,25 @@ export async function GET(request: Request) {
         width: "100%",
       }}>
         {monthCards}
+      </div>
+
+      <div style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        marginTop: 14,
+        fontSize: 26,
+        fontWeight: 700,
+      }}>
+        <div style={{ display: "flex", color: t.currentMonthBg }}>
+          {`${daysLeft}d left`}
+        </div>
+        <div style={{ display: "flex", color: t.wk, margin: "0 14px" }}>
+          ·
+        </div>
+        <div style={{ display: "flex", color: t.weekday }}>
+          {`${percentDone}%`}
+        </div>
       </div>
     </div>,
     { width: 900, height: 1950 }
