@@ -8,6 +8,9 @@ export const dynamic = "force-dynamic";
 export const preferredRegion = ["bom1"];
 
 const DEFAULT_TZ = "Asia/Kolkata";
+// Used when the request has no lat/lon (Cyber Hub, Gurugram)
+const DEFAULT_LAT = 28.49;
+const DEFAULT_LON = 77.09;
 
 const months = [
   "January", "February", "March", "April", "May", "June",
@@ -223,8 +226,17 @@ function monthGrid(
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
 
-  const rawLat = Number(searchParams.get("lat"));
-  const rawLon = Number(searchParams.get("lon"));
+  // lat/lon are optional: without them we use the default location.
+  // They only decide the time zone (today's date) and the sun-based fallback.
+  const hasCoords =
+    searchParams.has("lat") && searchParams.has("lon");
+
+  const rawLat = hasCoords
+    ? Number(searchParams.get("lat"))
+    : DEFAULT_LAT;
+  const rawLon = hasCoords
+    ? Number(searchParams.get("lon"))
+    : DEFAULT_LON;
 
   if (
     !Number.isFinite(rawLat) ||
@@ -233,7 +245,7 @@ export async function GET(request: Request) {
     Math.abs(rawLon) > 180
   ) {
     return new Response(
-      "Missing or invalid coordinates. Add lat and lon query parameters.",
+      "Invalid coordinates. lat must be -90..90 and lon -180..180.",
       { status: 400 }
     );
   }
@@ -260,9 +272,17 @@ export async function GET(request: Request) {
 
   const solar = SunCalc.getTimes(now, lat, lon);
 
+  // theme=day   -> green (daytime)
+  // theme=night -> black (night)
+  // anything else / missing -> decide from sunrise and sunset
+  const forced = (searchParams.get("theme") || "").toLowerCase();
+
   const dark =
-    now < solar.sunrise ||
-    now >= solar.sunset;
+    forced === "night"
+      ? true
+      : forced === "day"
+        ? false
+        : now < solar.sunrise || now >= solar.sunset;
 
   const t: Theme = dark
     ? THEMES.dark
