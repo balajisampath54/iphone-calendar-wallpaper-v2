@@ -22,7 +22,7 @@ const MONTHS_SHORT = [
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
 ];
 
-// ---- National holidays (India) ----
+// ---- Upcoming holidays ----
 
 const HOLIDAY_WINDOW_DAYS = 21;
 const HOLIDAY_MAX_LINES = 4;
@@ -115,14 +115,17 @@ function upcomingHolidays(from: {
     const away = Math.round((h.time - start) / DAY);
 
     return {
-      date: `${h.day} ${MONTHS_SHORT[h.month - 1]}`,
-      name: h.name,
+      date: String(h.day).padStart(2, "0"),
+      name: h.name.toLowerCase(),
       when: away === 0 ? "today" : `in ${away}d`,
     };
   });
 }
 
 // ---- Tamil calendar ----
+
+// Correct Tamil solar month order:
+// Mesha = Chithirai, Rishabha = Vaikasi ... Meena = Panguni.
 
 const TAMIL_MONTHS = [
   "சித்திரை",
@@ -138,6 +141,88 @@ const TAMIL_MONTHS = [
   "மாசி",
   "பங்குனி",
 ];
+
+function getTropicalSunLongitude(date: Date): number {
+  const jd =
+    date.getTime() / 86400000 + 2440587.5;
+
+  const T = (jd - 2451545.0) / 36525;
+  const rad = Math.PI / 180;
+
+  const L0 =
+    280.46646 +
+    T * (36000.76983 + T * 0.0003032);
+
+  const M =
+    357.52911 +
+    T * (35999.05029 - 0.0001537 * T);
+
+  const C =
+    Math.sin(M * rad) *
+      (1.914602 - T * (0.004817 + 0.000014 * T)) +
+    Math.sin(2 * M * rad) *
+      (0.019993 - 0.000101 * T) +
+    Math.sin(3 * M * rad) * 0.000289;
+
+  const omega = 125.04 - 1934.136 * T;
+
+  const longitude =
+    L0 +
+    C -
+    0.00569 -
+    0.00478 * Math.sin(omega * rad);
+
+  return ((longitude % 360) + 360) % 360;
+}
+
+function getLahiriAyanamsa(date: Date): number {
+  const year =
+    date.getUTCFullYear() +
+    date.getUTCMonth() / 12;
+
+  return 23.85675 + (year - 2000) * 0.013968;
+}
+
+function getSiderealSunLongitude(date: Date): number {
+  return (
+    (
+      getTropicalSunLongitude(date) -
+      getLahiriAyanamsa(date) +
+      360
+    ) % 360
+  );
+}
+
+function getSunSign(date: Date): number {
+  return Math.floor(
+    getSiderealSunLongitude(date) / 30
+  );
+}
+
+function getLocalParts(now: Date, tz: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+    hourCycle: "h23",
+  }).formatToParts(now);
+
+  const get = (type: string) =>
+    Number(parts.find(p => p.type === type)?.value);
+
+  return {
+    year: get("year"),
+    month: get("month"),
+    day: get("day"),
+    hour: get("hour"),
+    minute: get("minute"),
+    second: get("second"),
+  };
+}
 
 function localDateToUTC(
   year: number,
@@ -200,68 +285,6 @@ function addLocalDays(
   ].join("-");
 }
 
-// Apparent tropical longitude of the Sun.
-function getTropicalSunLongitude(date: Date): number {
-  const jd =
-    date.getTime() / 86400000 + 2440587.5;
-
-  const T = (jd - 2451545.0) / 36525;
-  const rad = Math.PI / 180;
-
-  const L0 =
-    280.46646 +
-    T * (36000.76983 + T * 0.0003032);
-
-  const M =
-    357.52911 +
-    T * (35999.05029 - 0.0001537 * T);
-
-  const C =
-    Math.sin(M * rad) *
-      (1.914602 - T * (0.004817 + 0.000014 * T)) +
-    Math.sin(2 * M * rad) *
-      (0.019993 - 0.000101 * T) +
-    Math.sin(3 * M * rad) * 0.000289;
-
-  const omega = 125.04 - 1934.136 * T;
-
-  const longitude =
-    L0 +
-    C -
-    0.00569 -
-    0.00478 * Math.sin(omega * rad);
-
-  return ((longitude % 360) + 360) % 360;
-}
-
-// Approximate Lahiri ayanamsa.
-function getLahiriAyanamsa(date: Date): number {
-  const year =
-    date.getUTCFullYear() +
-    date.getUTCMonth() / 12;
-
-  return 23.85675 + (year - 2000) * 0.013968;
-}
-
-// Sidereal longitude of the Sun.
-function getSiderealSunLongitude(date: Date): number {
-  return (
-    (
-      getTropicalSunLongitude(date) -
-      getLahiriAyanamsa(date) +
-      360
-    ) % 360
-  );
-}
-
-// 0 = Mesha, 1 = Rishabha ... 11 = Meena.
-function getSunSign(date: Date): number {
-  return Math.floor(
-    getSiderealSunLongitude(date) / 30
-  );
-}
-
-// Find the previous solar sign transition.
 function findPreviousSankranti(
   target: Date,
   currentSign: number
@@ -274,9 +297,7 @@ function findPreviousSankranti(
   let found = false;
 
   for (let i = 0; i < 200; i++) {
-    if (
-      getSunSign(new Date(low)) !== currentSign
-    ) {
+    if (getSunSign(new Date(low)) !== currentSign) {
       found = true;
       break;
     }
@@ -289,13 +310,10 @@ function findPreviousSankranti(
     throw new Error("Unable to find previous Sankranti");
   }
 
-  // Binary search for the transition.
   for (let i = 0; i < 45; i++) {
     const mid = (low + high) / 2;
 
-    if (
-      getSunSign(new Date(mid)) === currentSign
-    ) {
+    if (getSunSign(new Date(mid)) === currentSign) {
       high = mid;
     } else {
       low = mid;
@@ -305,7 +323,6 @@ function findPreviousSankranti(
   return new Date(high);
 }
 
-// Calculate Tamil solar date for selected Gregorian date.
 function getTamilDate(
   selected: {
     year: number;
@@ -331,15 +348,8 @@ function getTamilDate(
     sign
   );
 
-  const ingressKey = getDateKey(
-    sankranti,
-    tz
-  );
-
-  const ingressParts = getLocalParts(
-    sankranti,
-    tz
-  );
+  const ingressKey = getDateKey(sankranti, tz);
+  const ingressParts = getLocalParts(sankranti, tz);
 
   const localNoon = localDateToUTC(
     ingressParts.year,
@@ -355,8 +365,6 @@ function getTamilDate(
     lon
   ).sunset;
 
-  // Ingress before sunset: month starts that day.
-  // Ingress after sunset: month starts next day.
   const monthStart =
     sankranti.getTime() < sunset.getTime()
       ? ingressKey
@@ -374,22 +382,11 @@ function getTamilDate(
   const [ey, em, ed] =
     selectedKey.split("-").map(Number);
 
-  const startUTC = Date.UTC(
-    sy,
-    sm - 1,
-    sd
-  );
-
-  const endUTC = Date.UTC(
-    ey,
-    em - 1,
-    ed
-  );
+  const startUTC = Date.UTC(sy, sm - 1, sd);
+  const endUTC = Date.UTC(ey, em - 1, ed);
 
   const tamilDay =
-    Math.round(
-      (endUTC - startUTC) / 86400000
-    ) + 1;
+    Math.round((endUTC - startUTC) / 86400000) + 1;
 
   return {
     day: tamilDay,
@@ -419,7 +416,6 @@ const THEMES = {
     curWeekBg: "#E8C26A",
     curWeekText: "#2B3E2B",
   },
-
   dark: {
     bg: "#08090C",
     text: "#FFFFFF",
@@ -438,48 +434,15 @@ const THEMES = {
 
 type Theme = typeof THEMES.light;
 
-// ---- Local date/time ----
-
-function getLocalParts(now: Date, tz: string) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: tz,
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "numeric",
-    second: "numeric",
-    hourCycle: "h23",
-  }).formatToParts(now);
-
-  const get = (type: string) =>
-    Number(parts.find(p => p.type === type)?.value);
-
-  return {
-    year: get("year"),
-    month: get("month"),
-    day: get("day"),
-    hour: get("hour"),
-    minute: get("minute"),
-    second: get("second"),
-  };
-}
-
 // ---- Week numbers ----
 
 function sundayWeekNumber(date: Date) {
   const year = date.getUTCFullYear();
 
-  const jan1 = new Date(
-    Date.UTC(year, 0, 1)
-  );
+  const jan1 = new Date(Date.UTC(year, 0, 1));
 
   const firstSunday = new Date(
-    Date.UTC(
-      year,
-      0,
-      1 - jan1.getUTCDay()
-    )
+    Date.UTC(year, 0, 1 - jan1.getUTCDay())
   );
 
   return (
@@ -528,20 +491,14 @@ function monthGrid(
 
   for (let i = 0; i < cells.length; i += 7) {
     const weekStart = new Date(
-      Date.UTC(
-        year,
-        monthIndex,
-        1 - firstDay + i
-      )
+      Date.UTC(year, monthIndex, 1 - firstDay + i)
     );
 
     const days = cells.slice(i, i + 7);
 
     const isCurrentWeek =
       monthIndex + 1 === today.month &&
-      days.some(
-        d => d !== null && d === today.day
-      );
+      days.some(d => d !== null && d === today.day);
 
     rows.push({
       week: sundayWeekNumber(weekStart),
@@ -630,7 +587,7 @@ function monthGrid(
   );
 }
 
-// ---- Query parameter reader ----
+// ---- Query parameters ----
 
 function readInt(
   params: URLSearchParams,
@@ -665,18 +622,14 @@ function readInt(
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
 
-  // Tamil date is OFF by default.
-  // Enable only with ?tamil=true
+  // Tamil date enabled only with ?tamil=true
   const tamilEnabled =
     (searchParams.get("tamil") || "").toLowerCase() === "true";
 
   // ---- Location ----
 
-  const latParam =
-    (searchParams.get("lat") ?? "").trim();
-
-  const lonParam =
-    (searchParams.get("lon") ?? "").trim();
+  const latParam = (searchParams.get("lat") ?? "").trim();
+  const lonParam = (searchParams.get("lon") ?? "").trim();
 
   const hasCoords =
     latParam !== "" && lonParam !== "";
@@ -715,17 +668,13 @@ export async function GET(request: Request) {
   const now = new Date();
   const local = getLocalParts(now, tz);
 
-  // ---- Custom date parameters ----
+  // ---- Custom date ----
 
   const qDay = readInt(searchParams, "day");
   const qMonth = readInt(searchParams, "month");
   const qYear = readInt(searchParams, "year");
 
-  if (
-    qDay.bad ||
-    qMonth.bad ||
-    qYear.bad
-  ) {
+  if (qDay.bad || qMonth.bad || qYear.bad) {
     return new Response(
       "Invalid date. day, month and year must be whole numbers, e.g. ?day=1&month=9&year=2030",
       { status: 400 }
@@ -758,10 +707,7 @@ export async function GET(request: Request) {
   if (qDay.value === null) {
     day = Math.min(local.day, daysInMonth);
   } else {
-    if (
-      qDay.value < 1 ||
-      qDay.value > daysInMonth
-    ) {
+    if (qDay.value < 1 || qDay.value > daysInMonth) {
       return new Response(
         `Invalid day. That month has ${daysInMonth} days.`,
         { status: 400 }
@@ -777,22 +723,29 @@ export async function GET(request: Request) {
     day
   };
 
-  // ---- Tamil date (only when enabled) ----
+  // ---- Tamil date ----
 
-  const tamilDate = tamilEnabled
-    ? getTamilDate(today, lat, lon, tz)
-    : null;
+  let tamilDate = null;
+
+  if (tamilEnabled) {
+    try {
+      tamilDate = getTamilDate(
+        today,
+        lat,
+        lon,
+        tz
+      );
+    } catch {
+      tamilDate = null;
+    }
+  }
 
   // ---- Year progress ----
 
   const dayOfYear =
     Math.round(
       (
-        Date.UTC(
-          today.year,
-          today.month - 1,
-          today.day
-        ) -
+        Date.UTC(today.year, today.month - 1, today.day) -
         Date.UTC(today.year, 0, 1)
       ) / 86400000
     ) + 1;
@@ -810,21 +763,14 @@ export async function GET(request: Request) {
     (dayOfYear / daysInYear) * 100
   );
 
-  // ---- Upcoming holidays ----
+  // ---- Holidays ----
 
   const holidays = upcomingHolidays(today);
 
-  // ---- Sunrise / sunset ----
+  // ---- Theme ----
 
-  const solar = SunCalc.getTimes(
-    now,
-    lat,
-    lon
-  );
+  const solar = SunCalc.getTimes(now, lat, lon);
 
-  // theme=day -> green
-  // theme=night -> black
-  // otherwise automatic.
   const forced = (
     searchParams.get("theme") || ""
   ).toLowerCase();
@@ -842,14 +788,10 @@ export async function GET(request: Request) {
     : THEMES.light;
 
   const todayWeekday = new Date(
-    Date.UTC(
-      today.year,
-      today.month - 1,
-      today.day
-    )
+    Date.UTC(today.year, today.month - 1, today.day)
   ).getUTCDay();
 
-  // ---- Cache timing ----
+  // ---- Cache ----
 
   const nowMs = now.getTime();
 
@@ -868,26 +810,15 @@ export async function GET(request: Request) {
     solar.sunset,
   ]
     .map(d => d.getTime())
-    .filter(
-      ms =>
-        Number.isFinite(ms) &&
-        ms > nowMs
-    )
-    .map(
-      ms =>
-        Math.floor((ms - nowMs) / 1000)
-    );
+    .filter(ms => Number.isFinite(ms) && ms > nowMs)
+    .map(ms => Math.floor((ms - nowMs) / 1000));
 
   const cacheSecs = Math.max(
     1,
-    Math.min(
-      600,
-      secsToMidnight,
-      ...secsToSun
-    )
+    Math.min(600, secsToMidnight, ...secsToSun)
   );
 
-  // ---- Calendar month cards ----
+  // ---- Month cards ----
 
   const monthCards = months.map((name, index) => {
     const current = index + 1 === today.month;
@@ -916,9 +847,7 @@ export async function GET(request: Request) {
             background: current
               ? t.currentMonthBg
               : "transparent",
-            padding: current
-              ? "0px 18px"
-              : "0px",
+            padding: current ? "0px 18px" : "0px",
             borderRadius: 999,
             fontSize: 22,
             fontWeight: 600,
@@ -979,17 +908,30 @@ export async function GET(request: Request) {
           )}
         </div>
 
-        {monthGrid(
-          today.year,
-          index,
-          today,
-          t
-        )}
+        {monthGrid(today.year, index, today, t)}
       </div>
     );
   });
 
-  // ---- Generate wallpaper ----
+  // ---- Tamil font ----
+
+  let tamilFont: ArrayBuffer | undefined;
+
+  if (tamilEnabled) {
+    try {
+      const fontResponse = await fetch(
+        "https://raw.githubusercontent.com/openmaptiles/fonts/master/noto-sans/NotoSansTamil-Regular.ttf"
+      );
+
+      if (fontResponse.ok) {
+        tamilFont = await fontResponse.arrayBuffer();
+      }
+    } catch {
+      // Calendar can still render if the font server is unavailable.
+    }
+  }
+
+  // ---- Generate image ----
 
   const image = new ImageResponse(
     <div style={{
@@ -1040,7 +982,6 @@ export async function GET(request: Request) {
         fontWeight: 700,
       }}>
 
-        {/* Days left */}
         <div style={{
           display: "flex",
           color: t.currentMonthBg,
@@ -1048,7 +989,6 @@ export async function GET(request: Request) {
           {`${daysLeft}d left`}
         </div>
 
-        {/* Separator */}
         <div style={{
           display: "flex",
           color: t.wk,
@@ -1057,7 +997,6 @@ export async function GET(request: Request) {
           ·
         </div>
 
-        {/* Year percentage */}
         <div style={{
           display: "flex",
           color: t.weekday,
@@ -1065,7 +1004,6 @@ export async function GET(request: Request) {
           {`${percentDone}%`}
         </div>
 
-        {/* Tamil date - only when tamil=true */}
         {tamilDate && (
           <>
             <div style={{
@@ -1081,6 +1019,9 @@ export async function GET(request: Request) {
               color: t.text,
               fontSize: 23,
               fontWeight: 700,
+              fontFamily: tamilFont
+                ? "Noto Sans Tamil"
+                : FONT,
             }}>
               {`${tamilDate.day}-${tamilDate.month}`}
             </div>
@@ -1088,47 +1029,57 @@ export async function GET(request: Request) {
         )}
       </div>
 
-      {/* Upcoming holidays */}
+      {/* Upcoming holidays - EXACTLY TWO LINES */}
       {holidays.length > 0 ? (
         <div style={{
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
+          justifyContent: "center",
           marginTop: 20,
+          gap: 8,
         }}>
-          {holidays.map((h, i) => (
-            <div key={i} style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              marginTop: i === 0 ? 0 : 6,
-              fontSize: 22,
-              fontWeight: 400,
-            }}>
-              <div style={{
+          {[0, 1].map(row => {
+            const items = holidays.slice(
+              row * 2,
+              row * 2 + 2
+            );
+
+            if (items.length === 0) return null;
+
+            return (
+              <div key={row} style={{
                 display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 22,
+                fontWeight: 500,
                 color: t.currentMonthBg,
-                fontWeight: 700,
               }}>
-                {h.date}
-              </div>
+                {items.map((h, i) => (
+                  <div key={i} style={{
+                    display: "flex",
+                    alignItems: "center",
+                  }}>
+                    {i > 0 && (
+                      <div style={{
+                        margin: "0 12px",
+                        color: t.wk,
+                      }}>
+                        ,
+                      </div>
+                    )}
 
-              <div style={{
-                display: "flex",
-                color: t.text,
-                margin: "0 12px",
-              }}>
-                {h.name}
+                    <div style={{
+                      display: "flex",
+                    }}>
+                      {`${h.date}-${h.name}`}
+                    </div>
+                  </div>
+                ))}
               </div>
-
-              <div style={{
-                display: "flex",
-                color: t.weekday,
-              }}>
-                {h.when}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : null}
 
@@ -1136,6 +1087,18 @@ export async function GET(request: Request) {
     {
       width: 900,
       height: 1950,
+      ...(tamilFont
+        ? {
+            fonts: [
+              {
+                name: "Noto Sans Tamil",
+                data: tamilFont,
+                weight: 400,
+                style: "normal",
+              }
+            ]
+          }
+        : {}),
     }
   );
 
