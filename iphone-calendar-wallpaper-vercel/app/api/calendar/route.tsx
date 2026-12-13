@@ -15,7 +15,6 @@ const HOLIDAY_WINDOW_DAYS = 21;
 const HOLIDAY_MAX_LINES = 4;
 type Region = "TN" | "DL" | "HR";
 type Holiday = { month: number; day: number; name: string; regions?: Region[] };
-const REGION_LABELS: Record<Region, string> = { TN: "Chennai", DL: "Delhi", HR: "Gurugram" };
 const NATIONAL: Holiday[] = [
   { month: 1, day: 26, name: "Republic Day" },
   { month: 8, day: 15, name: "Independence Day" },
@@ -62,12 +61,36 @@ const STATE: Record<number, Holiday[]> = {
 function upcomingHolidays(from: {year:number;month:number;day:number}, tamilEnabled:boolean) {
   const start = Date.UTC(from.year,from.month-1,from.day);
   const end = start + HOLIDAY_WINDOW_DAYS*86400000;
-  return [from.year,from.year+1].flatMap(y => [...NATIONAL,...(tamilEnabled ? STATE[y]??[] : [])]
-    .map(h=>({...h,time:Date.UTC(y,h.month-1,h.day)})))
-    .filter(h=>h.time>=start&&h.time<=end)
+  const entries = [from.year,from.year+1].flatMap(y =>
+    [...NATIONAL,...(tamilEnabled ? STATE[y]??[] : [])]
+      .map(h => ({...h,time:Date.UTC(y,h.month-1,h.day)}))
+  ).filter(h => h.time>=start && h.time<=end);
+
+  // Combine the same holiday on the same date across regions.
+  const grouped = new Map<string, typeof entries[number]>();
+  for (const h of entries) {
+    const key = `${h.time}:${h.name.toLowerCase()}`;
+    const existing = grouped.get(key);
+    if (existing) {
+      existing.regions = Array.from(new Set([...(existing.regions??[]),...(h.regions??[])]));
+    } else {
+      grouped.set(key,{...h,regions:h.regions ? [...h.regions] : undefined});
+    }
+  }
+  const allRegions: Region[] = ["TN","DL","HR"];
+  return Array.from(grouped.values())
     .sort((a,b)=>a.time-b.time||a.name.localeCompare(b.name))
     .slice(0,HOLIDAY_MAX_LINES)
-    .map(h=>({date:String(h.day).padStart(2,"0"),name:h.name,location:tamilEnabled&&h.regions?.length?h.regions.map(r=>REGION_LABELS[r]).join("/"):""}));
+    .map(h => {
+      const regions = h.regions ?? [];
+      let location = "";
+      if (tamilEnabled && regions.length > 0 && !allRegions.every(r=>regions.includes(r))) {
+        if (regions.includes("DL") && regions.includes("HR") && regions.length===2) location="NCR";
+        else if (regions.length===1) location=regions[0];
+        else location=regions.join("/");
+      }
+      return {date:String(h.day).padStart(2,"0"),name:h.name,location};
+    });
 }
 const TAMIL_MONTHS = ["சித்திரை","வைகாசி","ஆனி","ஆடி","ஆவணி","புரட்டாசி","ஐப்பசி","கார்த்திகை","மார்கழி","தை","மாசி","பங்குனி"];
 function getTropicalSunLongitude(date:Date):number {
