@@ -293,7 +293,7 @@ export async function GET(request:Request){
   const cacheSecs=Math.max(1,Math.min(600,secsToMidnight,...secsToSun));
   const monthCards=months.map((name,index)=>{
     const current=index+1===today.month;
-    return <div key={name} style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"5px 8px 7px",width:"33.3333%",height:266,boxSizing:"border-box"}}>
+    return <div key={name} style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"5px 8px 7px",width:"33.3333%",height:256,boxSizing:"border-box"}}>
       <div style={{width:"100%",display:"flex",justifyContent:"center",marginBottom:8}}>
         <div style={{display:"flex",color:current?t.currentMonthText:t.month,background:current?t.currentMonthBg:"transparent",padding:current?"0px 18px":"0px",borderRadius:999,fontSize:22,fontWeight:600}}>{name}</div>
       </div>
@@ -307,10 +307,10 @@ export async function GET(request:Request){
       {monthGrid(year,index,today,t)}
     </div>;
   });
-  const image=new ImageResponse(<div style={{width:"900px",height:"1950px",display:"flex",flexDirection:"column",alignItems:"center",background:t.bg,color:t.text,padding:"520px 55px 45px",fontFamily:FONT,boxSizing:"border-box"}}>
+  const image=new ImageResponse(<div style={{width:"900px",height:"1950px",display:"flex",flexDirection:"column",alignItems:"center",background:t.bg,color:t.text,padding:"480px 55px 45px",fontFamily:FONT,boxSizing:"border-box"}}>
     <div style={{width:"100%",display:"flex",justifyContent:"center",textAlign:"center",color:RED,fontSize:44,fontWeight:400,marginBottom:26}}>{year}</div>
     <div style={{display:"flex",flexWrap:"wrap",alignContent:"flex-start",justifyContent:"center",width:"100%"}}>{monthCards}</div>
-    <div style={{display:"flex",alignItems:"center",justifyContent:"center",marginTop:14}}>
+    <div style={{display:"flex",alignItems:"center",justifyContent:"center",marginTop:8}}>
       {(() => {
         const sep = " · ";
         const parts = [
@@ -327,7 +327,7 @@ export async function GET(request:Request){
         return <img src={img.src} width={img.width} height={img.height} />;
       })()}
     </div>
-    <div style={{display:"flex",justifyContent:"center",marginTop:22,fontSize:24,fontWeight:400,width:"100%",flexWrap:"wrap",rowGap:8}}>
+    <div style={{display:"flex",justifyContent:"center",marginTop:10,fontSize:24,fontWeight:400,width:"100%",flexWrap:"wrap",rowGap:8}}>
       {holidays.map((h,i)=><div key={i} style={{display:"flex",alignItems:"center"}}>
         {i>0?<div style={{display:"flex",margin:"0 12px",color:t.holSep}}>,</div>:null}
         <div style={{display:"flex",color:t.holDate}}>{h.date}</div>
