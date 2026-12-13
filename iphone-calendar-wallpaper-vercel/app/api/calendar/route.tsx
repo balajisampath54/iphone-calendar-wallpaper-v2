@@ -333,7 +333,7 @@ export async function GET(request:Request){
         <div style={{display:"flex",color:t.holDate}}>{h.date}</div>
         <div style={{display:"flex",color:t.holSep,margin:"0 2px"}}>-</div>
         <div style={{display:"flex",color:t.holName}}>{h.name}</div>
-        {tamilEnabled&&h.location?<div style={{display:"flex",color:t.holSep,marginLeft:6,fontSize:16}}>({h.location})</div>:null}
+        {tamilEnabled&&h.location?<div style={{display:"flex",color:t.holSep,marginLeft:6,fontSize:20,fontWeight:700}}>({h.location})</div>:null}
       </div>)}
     </div>
   </div>,{width:900,height:1950});
