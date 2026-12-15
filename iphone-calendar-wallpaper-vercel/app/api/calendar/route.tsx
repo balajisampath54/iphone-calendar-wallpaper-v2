@@ -153,9 +153,6 @@ function upcomingBirthdays(
       };
     })
     .filter((item): item is NonNullable<typeof item> => item !== null);
-};
-    })
-    .filter((item): item is NonNullable<typeof item> => item !== null);
 }
 const TAMIL_MONTHS = ["சித்திரை","வைகாசி","ஆனி","ஆடி","ஆவணி","புரட்டாசி","ஐப்பசி","கார்த்திகை","மார்கழி","தை","மாசி","பங்குனி"];
 function getTropicalSunLongitude(date:Date):number {
