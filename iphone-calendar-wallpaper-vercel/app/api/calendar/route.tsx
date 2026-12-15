@@ -111,7 +111,15 @@ function upcomingBirthdays(
   const start = Date.UTC(from.year, from.month - 1, from.day);
   const end = start + HOLIDAY_WINDOW_DAYS * 86400000;
 
-  return raw.split(";").map((entry) => entry.trim()).filter(Boolean)
+  // Clean: any separator/newline/underscore/plus becomes a space,
+  // then split before every "DD-Mon" so names can have several words.
+  const cleaned = (raw || "")
+    .replace(/[;,|_+\n\r\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  return cleaned
+    .split(/\s(?=\d{1,2}-[A-Za-z]{3}(?:\s|$))/)
     .map((entry) => {
       const match = entry.match(/^(\d{1,2})-([A-Za-z]{3})\s+(.+)$/);
       if (!match) return null;
@@ -129,22 +137,23 @@ function upcomingBirthdays(
       }
 
       const check = new Date(time);
-      if (check.getUTCFullYear() !== year ||
-          check.getUTCMonth() !== month - 1 ||
-          check.getUTCDate() !== day) return null;
+      if (
+        check.getUTCFullYear() !== year ||
+        check.getUTCMonth() !== month - 1 ||
+        check.getUTCDate() !== day
+      ) return null;
       if (time < start || time > end) return null;
 
-      const monthLabel = Object.keys(MONTH_NUMBER).find(
-        (key) => MONTH_NUMBER[key] === month
-      )!;
       return {
-        // Birthday footer format is DD-Name, without the month.
         date: String(day).padStart(2, "0"),
         name,
         location: "🎂",
         time,
         isBirthday: true,
       };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+};
     })
     .filter((item): item is NonNullable<typeof item> => item !== null);
 }
