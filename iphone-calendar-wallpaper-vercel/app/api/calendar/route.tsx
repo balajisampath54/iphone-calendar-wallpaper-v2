@@ -521,7 +521,8 @@ function monthGrid(year:number,monthIndex:number,today:{year:number;month:number
             const mk=d===null?"":`${monthIndex+1}-${d}`;
             const isFull=!!moons&&moons.full.has(mk),isNew=!!moons&&moons.news.has(mk);
             if(isFull||isNew){
-              const disc=<div style={{width:isToday?20:22,height:isToday?20:22,borderRadius:999,boxSizing:"border-box",display:"flex",background:isFull?"#FFE98A":"#0A0A0A",border:isFull?"2px solid #FFF8D0":`2px solid ${isToday?"#FFFFFF":"#9FB4C8"}`}}/>;
+              const sz=isToday?22:25;
+              const disc=<div style={{width:sz,height:sz,borderRadius:999,boxSizing:"border-box",display:"flex",alignItems:"center",justifyContent:"center",fontSize:12,fontWeight:700,color:isFull?"#4A3A00":"#E8EEF5",background:isFull?"#FFE98A":"#0A0A0A",border:isFull?"2px solid #FFF8D0":`2px solid ${isToday?"#FFFFFF":"#9FB4C8"}`}}>{d}</div>;
               return isToday?<div style={{width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",background:RED,borderRadius:999}}>{disc}</div>:disc;
             }
             return isToday?<div style={{width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",background:RED,borderRadius:999,color:"#FFFFFF",fontWeight:700}}>{d}</div>:(d??"");
