@@ -14,7 +14,7 @@ const months = ["January", "February", "March", "April", "May", "June", "July", 
 const HOLIDAY_WINDOW_DAYS = 28;
 const HOLIDAY_MAX_LINES = 6;
 type Region = "TN" | "DL" | "HR";
-type FooterItem = { time: number; date: string; name: string; location: string; isBirthday: boolean };
+type FooterItem = { time: number; date: string; name: string; location: string; isBirthday: boolean; note?: string };
 type Holiday = { month: number; day: number; name: string; regions?: Region[] };
 const NATIONAL: Holiday[] = [
   { month: 1, day: 26, name: "Republic Day" },
@@ -303,7 +303,7 @@ function panchangamEvents(
 
   const defs = [
     { label: "Amavasai", angle: getElongation, startDeg: 348, width: 12, showTime: true },
-    { label: "Pournami", angle: getElongation, startDeg: 168, width: 12, showTime: false },
+    { label: "Pournami", angle: getElongation, startDeg: 168, width: 12, showTime: true },
     { label: "Krithigai", angle: getSiderealMoon, startDeg: 80 / 3, width: 40 / 3, showTime: false },
   ];
 
@@ -326,16 +326,19 @@ function panchangamEvents(
       const time = Date.UTC(y, m - 1, d);
       if (time < dayStart || time > dayEnd) continue;
 
-      let name = def.label;
+      const name = def.label;
+      let note = "";
       if (def.showTime) {
-        const s = formatClock(iv.start, tz, key);
-        const e = formatClock(iv.end, tz, key);
-        name += timeMode === "start" ? ` (from ${s})`
-          : timeMode === "both" ? ` (${s} - ${e})`
-          : ` (till ${e})`;
+        const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+        const fmt = (ms: number) => {
+          const k = getDateKey(new Date(ms), tz);
+          const [, mm, dd] = k.split("-").map(Number);
+          return `${dd} ${MON[mm - 1]} ${clock24(ms, tz)}`;
+        };
+        note = `${fmt(iv.start)} to ${fmt(iv.end)}`;
       }
 
-      items.push({ time, date: String(d).padStart(2, "0"), name, location: "", isBirthday: false });
+      items.push({ time, date: String(d).padStart(2, "0"), name, location: "", isBirthday: false, note });
     }
   }
   return items;
@@ -578,7 +581,7 @@ export async function GET(request:Request){
   let moons:{full:Set<string>;news:Set<string>}|null=null;
   if(tamilEnabled){try{moons=moonDays(year,lat,lon,tz);}catch{moons=null;}}
   const todayUTC=Date.UTC(year,month-1,day);
-  const allEvents = [
+  const allEvents: FooterItem[] = [
     ...upcomingHolidays(today, tamilEnabled),
     ...upcomingBirthdays(today, birthdayParam),
     ...panchangam,
@@ -649,6 +652,7 @@ export async function GET(request:Request){
         <div style={{display:"flex",color:t.holDate}}>{h.date}</div>
         <div style={{display:"flex",color:t.holSep,margin:"0 2px"}}>-</div>
         <div style={{display:"flex",color:t.holName}}>{h.name}</div>
+        {h.note?<div style={{display:"flex",color:t.holDate,marginLeft:8,fontSize:18}}>{h.note}</div>:null}
         {h.isBirthday
           ? <div style={{display:"flex",marginLeft:6,fontSize:21}}>🎂</div>
           : tamilEnabled&&h.location
