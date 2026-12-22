@@ -297,9 +297,9 @@ function panchangamEvents(
 ): FooterItem[] {
   const DAY = 86400000;
   const dayStart = Date.UTC(from.year, from.month - 1, from.day);
-  const dayEnd = dayStart + HOLIDAY_WINDOW_DAYS * DAY;
+  const dayEnd = dayStart + 40 * DAY;
   const searchFrom = localDateToUTC(from.year, from.month, from.day, 0, tz).getTime() - 2 * DAY;
-  const searchTo = searchFrom + (HOLIDAY_WINDOW_DAYS + 5) * DAY;
+  const searchTo = searchFrom + 45 * DAY;
 
   const defs = [
     { label: "Amavasai", angle: getElongation, startDeg: 348, width: 12, showTime: true },
@@ -376,6 +376,31 @@ function todayPanchangam(
     }
   }
   return out;
+}
+
+// ---- Full moon / new moon days of a whole year (for the calendar grid) ----
+function moonDays(year: number, lat: number, lon: number, tz: string) {
+  const full = new Set<string>(), news = new Set<string>();
+  const from = localDateToUTC(year, 1, 1, 0, tz).getTime() - 2 * 86400000;
+  const to = localDateToUTC(year + 1, 1, 1, 0, tz).getTime() + 2 * 86400000;
+  const defs = [{ set: news, startDeg: 348 }, { set: full, startDeg: 168 }];
+  for (const def of defs) {
+    for (const iv of findIntervals(getElongation, def.startDeg, 12, from, to)) {
+      let key = getDateKey(new Date(iv.start), tz);
+      const lastKey = getDateKey(new Date(iv.end), tz);
+      let k = key;
+      for (let guard = 0; guard < 4; guard++) {
+        const [y, m, d] = k.split("-").map(Number);
+        const rise = SunCalc.getTimes(localDateToUTC(y, m, d, 12, tz), lat, lon).sunrise.getTime();
+        if (rise >= iv.start && rise < iv.end) { key = k; break; }
+        if (k === lastKey) break;
+        k = addLocalDays(k, 1);
+      }
+      const [y, m, d] = key.split("-").map(Number);
+      if (y === year) def.set.add(`${m}-${d}`);
+    }
+  }
+  return { full, news };
 }
 // ---- end Panchangam ----
 
@@ -470,7 +495,7 @@ function sundayWeekNumber(date:Date){
   const firstSunday=new Date(Date.UTC(year,0,1-jan1.getUTCDay()));
   return Math.floor((date.getTime()-firstSunday.getTime())/(7*86400000))+1;
 }
-function monthGrid(year:number,monthIndex:number,today:{year:number;month:number;day:number},t:Theme){
+function monthGrid(year:number,monthIndex:number,today:{year:number;month:number;day:number},t:Theme,moons:{full:Set<string>;news:Set<string>}|null){
   const firstDay=new Date(Date.UTC(year,monthIndex,1)).getUTCDay();
   const count=new Date(Date.UTC(year,monthIndex+1,0)).getUTCDate();
   const cells:Array<number|null>=[];
@@ -489,7 +514,15 @@ function monthGrid(year:number,monthIndex:number,today:{year:number;month:number
       {row.days.map((d,i)=>{
         const isToday=d!==null&&year===today.year&&monthIndex+1===today.month&&d===today.day;
         return <div key={i} style={{width:"12.2857%",height:28,display:"flex",alignItems:"center",justifyContent:"center",color:t.text,fontSize:16,fontWeight:400}}>
-          {isToday?<div style={{width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",background:RED,borderRadius:999,color:"#FFFFFF",fontWeight:700}}>{d}</div>:d??""}
+          {(()=>{
+            const mk=d===null?"":`${monthIndex+1}-${d}`;
+            const isFull=!!moons&&moons.full.has(mk),isNew=!!moons&&moons.news.has(mk);
+            if(isFull||isNew){
+              const disc=<div style={{width:isToday?20:22,height:isToday?20:22,borderRadius:999,boxSizing:"border-box",display:"flex",background:isFull?"#FFE98A":"#0A0A0A",border:isFull?"2px solid #FFF8D0":`2px solid ${isToday?"#FFFFFF":"#9FB4C8"}`}}/>;
+              return isToday?<div style={{width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",background:RED,borderRadius:999}}>{disc}</div>:disc;
+            }
+            return isToday?<div style={{width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",background:RED,borderRadius:999,color:"#FFFFFF",fontWeight:700}}>{d}</div>:(d??"");
+          })()}
         </div>;
       })}
     </div>)}
@@ -542,6 +575,8 @@ export async function GET(request:Request){
   const atime=(searchParams.get("atime")||"end").toLowerCase();
   let panchangam:FooterItem[]=[];
   if(tamilEnabled){try{panchangam=panchangamEvents(today,lat,lon,tz,atime);}catch{panchangam=[];}}
+  let moons:{full:Set<string>;news:Set<string>}|null=null;
+  if(tamilEnabled){try{moons=moonDays(year,lat,lon,tz);}catch{moons=null;}}
   const todayUTC=Date.UTC(year,month-1,day);
   const allEvents = [
     ...upcomingHolidays(today, tamilEnabled),
@@ -553,7 +588,16 @@ export async function GET(request:Request){
     .filter(e => e.time === todayUTC && !panchangam.includes(e))
     .map(e => ({ name: e.name + (e.isBirthday ? " \u{1F382}" : tamilEnabled && e.location ? ` (${e.location})` : ""), when: "" }));
   if (tamilEnabled) { try { todayLines.push(...todayPanchangam(today, tz)); } catch {} }
-  const footerEvents = allEvents.filter(e => e.time > todayUTC).slice(0, HOLIDAY_MAX_LINES);
+  // Footer: the next Krithigai, Pournami and Amavasai are always listed; other events fill the rest.
+  const upcoming = allEvents.filter(e => e.time > todayUTC);
+  const must = new Set<FooterItem>();
+  for (const label of ["Krithigai","Pournami","Amavasai"]) {
+    const first = upcoming.find(e => panchangam.includes(e) && e.name.startsWith(label));
+    if (first) must.add(first);
+  }
+  const room = Math.max(0, HOLIDAY_MAX_LINES - must.size);
+  const others = upcoming.filter(e => !must.has(e)).slice(0, room);
+  const footerEvents = [...Array.from(must), ...others].sort((a, b) => a.time - b.time);
 
   const solar=SunCalc.getTimes(now,lat,lon),forced=(searchParams.get("theme")||"").toLowerCase();
   const dark=forced==="night"?true:forced==="day"?false:now<solar.sunrise||now>=solar.sunset;
@@ -576,7 +620,7 @@ export async function GET(request:Request){
           return <div key={i} style={{width:"12.2857%",height:26,boxSizing:"border-box",display:"flex",alignItems:"center",justifyContent:"center",color:isWeekend?t.weekend:t.weekday,borderRadius:6,fontWeight:700,...(isTodayWeekday?{border:`2px solid ${RED}`}:{})}}>{dayName}</div>;
         })}
       </div>
-      {monthGrid(year,index,today,t)}
+      {monthGrid(year,index,today,t,moons)}
     </div>;
   });
   const image=new ImageResponse(<div style={{width:W,height:H,display:"flex",background:t.bg,paddingLeft:offsetX}}><div style={{width:900,flexShrink:0,height:designH,display:"flex",flexDirection:"column",alignItems:"center",background:t.bg,color:t.text,padding:`${topPad}px 55px 45px`,fontFamily:FONT,boxSizing:"border-box",transform:`scale(${scale})`,transformOrigin:"top left"}}>
