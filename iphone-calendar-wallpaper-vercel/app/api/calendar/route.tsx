@@ -305,7 +305,7 @@ function panchangamEvents(
   const defs = [
     { label: "Amavasai", angle: getElongation, startDeg: 348, width: 12, showTime: true },
     { label: "Pournami", angle: getElongation, startDeg: 168, width: 12, showTime: true },
-    { label: "Krithigai", angle: getSiderealMoon, startDeg: 80 / 3, width: 40 / 3, showTime: false },
+    { label: "Krithigai", angle: getSiderealMoon, startDeg: 80 / 3, width: 40 / 3, showTime: true },
   ];
 
   const items: FooterItem[] = [];
@@ -329,14 +329,16 @@ function panchangamEvents(
 
       const name = def.label;
       let note = "";
-      if (def.showTime) {
-        const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-        const fmt = (ms: number) => {
+      {
+        // Compact: "-23:59 to 13:56" = started the day before; "14:00 to +12:00" = ends the next day.
+        const rel = (ms: number) => {
           const k = getDateKey(new Date(ms), tz);
-          const [, mm, dd] = k.split("-").map(Number);
-          return `${dd} ${MON[mm - 1]} ${clock24(ms, tz)}`;
+          const [ky, km, kd] = k.split("-").map(Number);
+          const diff = Math.round((Date.UTC(ky, km - 1, kd) - time) / 86400000);
+          const mark = diff === 0 ? "" : diff < 0 ? "-" : "+";
+          return `${mark}${Math.abs(diff) > 1 ? Math.abs(diff) + " " : ""}${clock24(ms, tz)}`;
         };
-        note = `${fmt(iv.start)} to ${fmt(iv.end)}`;
+        note = `${rel(iv.start)} to ${rel(iv.end)}`;
       }
 
       items.push({ time, date: String(d).padStart(2, "0"), name, location: "", isBirthday: false, note });
@@ -594,7 +596,11 @@ export async function GET(request:Request){
     .map(e => ({ name: e.name + (e.isBirthday ? " \u{1F382}" : tamilEnabled && e.location ? ` (${e.location})` : ""), when: "" }));
   if (tamilEnabled) { try { todayLines.push(...todayPanchangam(today, tz)); } catch {} }
   // Footer: the next Krithigai, Pournami and Amavasai are always listed; other events fill the rest.
-  const upcoming = allEvents.filter(e => e.time > todayUTC);
+  // Footer window: after today up to the same date next month (e.g. 22 Dec -> 22 Jan).
+  const nextMonth = month === 12 ? 1 : month + 1, nextYear = month === 12 ? year + 1 : year;
+  const nextDay = Math.min(day, new Date(Date.UTC(nextYear, nextMonth, 0)).getUTCDate());
+  const windowEnd = Date.UTC(nextYear, nextMonth - 1, nextDay);
+  const upcoming = allEvents.filter(e => e.time > todayUTC && e.time <= windowEnd);
   const must = new Set<FooterItem>();
   for (const label of ["Krithigai","Pournami","Amavasai"]) {
     const first = upcoming.find(e => panchangam.includes(e) && e.name.startsWith(label));
