@@ -541,7 +541,7 @@ function monthGrid(year:number,monthIndex:number,today:{year:number;month:number
         return <div key={i} style={{width:"12.2857%",height:28,display:"flex",alignItems:"center",justifyContent:"center",color:t.text,fontSize:16,fontWeight:400}}>
           {(()=>{
             const mk=d===null?"":`${monthIndex+1}-${d}`;
-            if(d!==null&&krithigai.has(d)){
+            if(d!==null&&krithigai.has(d)&&!isToday){
               return <div style={{width:28,height:28,display:"flex",alignItems:"center",justifyContent:"center",position:"relative"}}>
                 <div style={{position:"absolute",fontSize:29,lineHeight:1,color:"#F4B942"}}>★</div>
                 <div style={{position:"relative",fontSize:12,fontWeight:800,color:"#211A08"}}>{d}</div>
@@ -682,7 +682,13 @@ export async function GET(request:Request){
         const selectedPosition=year*12+(month-1);
         const relation=monthPosition<selectedPosition?"previous":monthPosition>selectedPosition?"future":"current";
         const monthColor=relation==="previous"?t.previousMonth:relation==="future"?t.futureMonth:t.currentQuarterMonth;
-        const stars=krithigaiDays(group.year,monthIndex,lat,lon,tz);
+        // Krithigai calculations are only needed when Tamil/Panchangam mode is enabled.
+        // Keep failures isolated so an optional marker can never prevent the PNG response.
+        let stars = new Set<number>();
+        if (tamilEnabled) {
+          try { stars = krithigaiDays(group.year, monthIndex, lat, lon, tz); }
+          catch { stars = new Set<number>(); }
+        }
         return <div key={`${group.year}-${monthIndex}`} style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"3px 5px 5px",width:"33.3333%",height:244,boxSizing:"border-box"}}>
           <div style={{width:"100%",display:"flex",justifyContent:"center",marginBottom:6}}>
             <div style={{display:"flex",color:current?t.currentMonthText:monthColor,background:current?t.currentMonthBg:"transparent",padding:current?"0px 12px":"0px",borderRadius:999,fontSize:20,fontWeight:700}}>{name}</div>
