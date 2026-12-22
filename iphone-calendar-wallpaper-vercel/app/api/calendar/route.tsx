@@ -11,8 +11,9 @@ const DEFAULT_TZ = "Asia/Kolkata";
 const DEFAULT_LAT = 28.49;
 const DEFAULT_LON = 77.09;
 const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const HOLIDAY_WINDOW_DAYS = 28;
-const HOLIDAY_MAX_LINES = 6;
+const HOLIDAY_WINDOW_DAYS = 45;
+const HOLIDAY_MAX_LINES = 20; // upper bound inside the helpers
+const FOOTER_DEFAULT_EVENTS = 14; // change with &events=NN in the URL
 type Region = "TN" | "DL" | "HR";
 type FooterItem = { time: number; date: string; name: string; location: string; isBirthday: boolean; note?: string };
 type Holiday = { month: number; day: number; name: string; regions?: Region[] };
@@ -599,7 +600,9 @@ export async function GET(request:Request){
     const first = upcoming.find(e => panchangam.includes(e) && e.name.startsWith(label));
     if (first) must.add(first);
   }
-  const room = Math.max(0, HOLIDAY_MAX_LINES - must.size);
+  const qEv = readInt(searchParams, "events");
+  const maxEvents = qEv.value !== null ? Math.min(20, Math.max(3, qEv.value)) : FOOTER_DEFAULT_EVENTS;
+  const room = Math.max(0, maxEvents - must.size);
   const others = upcoming.filter(e => !must.has(e)).slice(0, room);
   const footerEvents = [...Array.from(must), ...others].sort((a, b) => a.time - b.time);
 
