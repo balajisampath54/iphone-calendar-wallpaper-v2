@@ -602,6 +602,23 @@ export async function GET(request:Request){
   const others = upcoming.filter(e => !must.has(e)).slice(0, room);
   const footerEvents = [...Array.from(must), ...others].sort((a, b) => a.time - b.time);
 
+  // ---- Fit: if the header/footer need more room, the month grid shrinks to match ----
+  const GRID_H = 1024, CONTENT_W = 790;
+  const nHead = todayLines.length;
+  const headH = nHead ? nHead * 34 + 18 : 0;
+  const yearH = 54 + (nHead ? 10 : 26);
+  let footLines = 1, rowW = 0;
+  for (const e of footerEvents) {
+    const w = 13.5 * (e.date.length + 1 + e.name.length) + (e.note ? 10 * e.note.length + 8 : 0)
+      + (e.isBirthday ? 30 : e.location ? 14 * (e.location.length + 2) + 6 : 0) + 20;
+    if (rowW + w > CONTENT_W && rowW > 0) { footLines++; rowW = 0; }
+    rowW += w;
+  }
+  const footH = 54 + footLines * 41 + 10;
+  const availH = designH - 45 - topPad - yearH - headH - footH - 12;
+  const gridK = Math.max(0.6, Math.min(1, availH / GRID_H));
+  const gridMargin = Math.round(CONTENT_W * (1 - gridK) / 2);
+
   const solar=SunCalc.getTimes(now,lat,lon),forced=(searchParams.get("theme")||"").toLowerCase();
   const dark=forced==="night"?true:forced==="day"?false:now<solar.sunrise||now>=solar.sunset;
   const t:Theme=dark?THEMES.dark:THEMES.light;
@@ -627,10 +644,10 @@ export async function GET(request:Request){
     </div>;
   });
   const image=new ImageResponse(<div style={{width:W,height:H,display:"flex",background:t.bg,paddingLeft:offsetX}}><div style={{width:900,flexShrink:0,height:designH,display:"flex",flexDirection:"column",alignItems:"center",background:t.bg,color:t.text,padding:`${topPad}px 55px 45px`,fontFamily:FONT,boxSizing:"border-box",transform:`scale(${scale})`,transformOrigin:"top left"}}>
-    <div style={{width:"100%",display:"flex",justifyContent:"center",textAlign:"center",color:RED,fontSize:44,fontWeight:400,marginBottom:todayLines.length?10:26}}>{year}</div>
-    {todayLines.length?<div style={{display:"flex",flexDirection:"column",alignItems:"center",width:"100%",marginBottom:18}}>{todayLines.map((l,i)=><div key={i} style={{display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,fontWeight:400,marginTop:i?4:0}}><div style={{display:"flex",color:t.holName,fontWeight:700}}>{l.name}</div>{l.when?<div style={{display:"flex",color:t.holDate,marginLeft:10}}>{l.when}</div>:null}</div>)}</div>:null}
-    <div style={{display:"flex",flexWrap:"wrap",alignContent:"flex-start",justifyContent:"center",width:"100%"}}>{monthCards}</div>
-    <div style={{display:"flex",alignItems:"center",justifyContent:"center",marginTop:8}}>
+    <div style={{width:"100%",display:"flex",justifyContent:"center",textAlign:"center",color:RED,fontSize:44,fontWeight:400,height:54,flexShrink:0,marginBottom:todayLines.length?10:26}}>{year}</div>
+    {todayLines.length?<div style={{display:"flex",flexDirection:"column",alignItems:"center",width:"100%",flexShrink:0,marginBottom:18}}>{todayLines.map((l,i)=><div key={i} style={{display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,fontWeight:400,height:30,marginTop:i?4:0}}><div style={{display:"flex",color:t.holName,fontWeight:700}}>{l.name}</div>{l.when?<div style={{display:"flex",color:t.holDate,marginLeft:10}}>{l.when}</div>:null}</div>)}</div>:null}
+    <div style={{display:"flex",width:"100%",flexShrink:0,height:Math.round(GRID_H*gridK)}}><div style={{display:"flex",flexWrap:"wrap",alignContent:"flex-start",justifyContent:"center",width:CONTENT_W,height:GRID_H,flexShrink:0,marginLeft:gridMargin,transform:`scale(${gridK})`,transformOrigin:"top left"}}>{monthCards}</div></div>
+    <div style={{display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:8}}>
       {(() => {
         const sep = " · ";
         const parts = [
