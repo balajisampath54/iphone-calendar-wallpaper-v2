@@ -97,7 +97,7 @@ export async function GET(request:Request){
   }
 
   // ---- Fit: the grid shrinks a little if needed; if it would shrink too much, the least important footer events are dropped ----
-  const CONTENT_W = 790, CARD_H = 236, SUBYEAR_H = 44, MIN_K = 0.9;
+  const CONTENT_W = 790, CARD_H = 236, SUBYEAR_H = 44, MIN_K = 0.82;
   const nHead = todayLines.length;
   const headH = nHead ? nHead * 32 + 14 : 0;
   const yearH = 46 + 14;
