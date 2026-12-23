@@ -16,7 +16,7 @@ export const NATIONAL: Holiday[] = [
 // Review yearly against official state government gazette notifications.
 export const STATE: Record<number, Holiday[]> = {
   2026: [
-    [1,1,"New Year",["TN"]], [1,15,"Pongal",["TN"]], [1,16,"Thiruvalluvar Day",["TN"]],
+    [1,1,"New Year",["TN"]], [1,14,"Bhogi",["TN"]], [1,15,"Pongal",["TN"]], [1,16,"Thiruvalluvar Day",["TN"]],
     [1,17,"Uzhavar Thirunal",["TN"]], [1,23,"Chhotu Ram Jayanti",["HR"]],
     [2,1,"Thaipusam",["TN"]], [3,4,"Holi",["DL","HR"]],
     [3,19,"Telugu New Year",["TN"]], [3,21,"Id-ul-Fitr",["TN","DL"]],
@@ -36,7 +36,7 @@ export const STATE: Record<number, Holiday[]> = {
     [12,25,"Christmas",["TN","DL","HR"]],
   ].map(([month,day,name,regions]) => ({month: month as number, day: day as number, name: name as string, regions: regions as Region[]})),
   2027: [
-    [1,1,"New Year",["TN"]], [1,15,"Pongal",["TN"]], [1,16,"Thiruvalluvar Day",["TN"]],
+    [1,1,"New Year",["TN"]], [1,14,"Bhogi",["TN"]], [1,15,"Pongal",["TN"]], [1,16,"Thiruvalluvar Day",["TN"]],
     [1,17,"Uzhavar Thirunal",["TN"]], [1,22,"Thaipusam",["TN"]],
     [3,10,"Id-ul-Fitr",["TN","DL"]], [3,23,"Holi",["DL"]],
     [3,26,"Good Friday",["TN","DL"]], [4,7,"Telugu New Year",["TN"]],
