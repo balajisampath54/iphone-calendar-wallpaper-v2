@@ -718,8 +718,8 @@ function footerImage(
 const FONT='"SF Pro Display", "SF Pro", Arial, sans-serif';
 const RED="#FF454B";
 const THEMES={
-  light:{bg:"#2B3E2B",text:"#F7F2E4",month:"#F7F2E4",currentMonthBg:"#FFD479",currentMonthText:"#1F2E1F",wk:"#F5E6A8",weekday:"#8FE8BC",weekend:"#FF6B70",weekChipBg:"#456445",weekChipText:"#F7F2E4",curWeekBg:"#F0C65E",curWeekText:"#2B3E2B",footLeft:"#FFD479",footPct:"#8FF2C4",footDot:"#F5E6A8",footTamil:"#FFB199",holDate:"#FFD479",holName:"#F7F2E4",holSep:"#8FA58F",monthPast:"#A7BCA7",monthFuture:"#9FDFFF",starFill:"#FFB199",starText:"#3B1A10",pastDay:"#A3B3A0"},
-  dark:{bg:"#08090C",text:"#F5F7FA",month:"#F5F7FA",currentMonthBg:"#FFC857",currentMonthText:"#08090C",wk:"#F5E6A8",weekday:"#8FD3F0",weekend:"#FF6B70",weekChipBg:"#1F4A52",weekChipText:"#D9F3F7",curWeekBg:"#8A6A2F",curWeekText:"#FFF4DC",footLeft:"#FFC857",footPct:"#6FE3C8",footDot:"#6B7482",footTamil:"#FF9EC4",holDate:"#FFC857",holName:"#E6EAF0",holSep:"#6B7482",monthPast:"#8691A3",monthFuture:"#8CE6B4",starFill:"#FF9EC4",starText:"#2A0A18",pastDay:"#7F8999"},
+  light:{bg:"#2B3E2B",text:"#F7F2E4",month:"#F7F2E4",currentMonthBg:"#FFD479",currentMonthText:"#1F2E1F",wk:"#F5E6A8",weekday:"#8FE8BC",weekend:"#FF6B70",weekChipBg:"#456445",weekChipText:"#F7F2E4",curWeekBg:"#F0C65E",curWeekText:"#2B3E2B",footLeft:"#FFD479",footPct:"#8FF2C4",footDot:"#F5E6A8",footTamil:"#FFB199",holDate:"#FFD479",holName:"#F7F2E4",holSep:"#8FA58F",monthPast:"#A7BCA7",monthFuture:"#9FDFFF",starFill:"#FFB199",starText:"#3B1A10",pastDay:"#A3B3A0",year:"#FF9C8F",evBirth:"#FFB6C6",evAstro:"#9FDFFF"},
+  dark:{bg:"#08090C",text:"#F5F7FA",month:"#F5F7FA",currentMonthBg:"#FFC857",currentMonthText:"#08090C",wk:"#F5E6A8",weekday:"#8FD3F0",weekend:"#FF6B70",weekChipBg:"#1F4A52",weekChipText:"#D9F3F7",curWeekBg:"#8A6A2F",curWeekText:"#FFF4DC",footLeft:"#FFC857",footPct:"#6FE3C8",footDot:"#6B7482",footTamil:"#FF9EC4",holDate:"#FFC857",holName:"#E6EAF0",holSep:"#6B7482",monthPast:"#8691A3",monthFuture:"#8CE6B4",starFill:"#FF9EC4",starText:"#2A0A18",pastDay:"#7F8999",year:"#FF6B70",evBirth:"#FF9EC4",evAstro:"#8FD3F0"},
 };
 type Theme=typeof THEMES.light;
 function sundayWeekNumber(date:Date){
@@ -751,7 +751,7 @@ function monthGrid(year:number,monthIndex:number,today:{year:number;month:number
     const days=cells.slice(i,i+7);
     rows.push({week:sundayWeekNumber(weekStart),days,isCurrentWeek:inToday&&days.some(d=>d!==null&&d===today.day)});
   }
-  return <div style={{display:"flex",flexDirection:"column",width:"100%",rowGap:3,alignItems:"center"}}>
+  return <div style={{display:"flex",flexDirection:"column",width:"100%",rowGap:2,alignItems:"center"}}>
     {rows.map((row,rowIndex)=><div key={rowIndex} style={{display:"flex",width:"100%",height:rowH,alignItems:"center",justifyContent:"center"}}>
       <div style={{width:"14%",height:26,boxSizing:"border-box",display:"flex",justifyContent:"center",alignItems:"center",color:row.isCurrentWeek?t.curWeekText:t.weekChipText,background:row.isCurrentWeek?t.curWeekBg:t.weekChipBg,borderRadius:6,fontSize:15,fontWeight:700}}>{row.week}</div>
       {row.days.map((d,i)=>{
@@ -821,7 +821,8 @@ export async function GET(request:Request){
   // The design is drawn on a 900x1950 canvas and scaled to fit the requested size.
   // Short screens are fitted by height so nothing is cut off; the design is centred.
   const scale=Math.min(W/900,H/1950),designH=Math.round(H/scale),offsetX=Math.round((W-900*scale)/2);
-  const topPad=Math.round(480*designH/1950);
+  const topPad=Math.round(527*designH/1950);   // clears the phone clock and date
+  const bottomPad=Math.round(0.105*designH);   // keeps the footer clear of flashlight / camera buttons
   const today={year,month,day};
   let tamilDate:{day:number;month:number}|null=null;
   if(tamilEnabled){try{tamilDate=getTamilDate(today,lat,lon,tz);}catch{tamilDate=null;}}
@@ -859,7 +860,7 @@ export async function GET(request:Request){
   const maxEvents = qEv.value !== null ? Math.min(20, Math.max(3, qEv.value)) : FOOTER_DEFAULT_EVENTS;
   const room = Math.max(0, maxEvents - must.size);
   const others = upcoming.filter(e => !must.has(e)).slice(0, room);
-  const footerEvents = [...Array.from(must), ...others].sort((a, b) => a.time - b.time);
+  const footerFull = [...Array.from(must), ...others].sort((a, b) => a.time - b.time);
 
   // ---- Quarter layout: previous, current, next (and next-to-next) quarters ----
   const qat3 = (searchParams.get("qat") || "").trim() === "3";
@@ -875,29 +876,43 @@ export async function GET(request:Request){
     if (tamilEnabled) { try { moonByYear[y] = moonDays(y, lat, lon, tz); } catch { moonByYear[y] = null; } }
   }
 
-  // ---- Fit: if the header/footer need more room, the grid shrinks; with qat=3 spare room makes rows taller ----
-  const CONTENT_W = 790, CARD_H = 256, SUBYEAR_H = 46;
+  // ---- Fit: the grid shrinks a little if needed; if it would shrink too much, the least important footer events are dropped ----
+  const CONTENT_W = 790, CARD_H = 236, SUBYEAR_H = 44, MIN_K = 0.9;
   const nHead = todayLines.length;
-  const headH = nHead ? 26 + nHead * 34 + 22 : 0;
-  const yearH = 46 + 26;
-  let footLines = 1, rowW = 0;
-  for (const e of footerEvents) {
-    const w = 13.5 * (e.date.length + 1 + e.name.length) + (e.note ? 10 * e.note.length + 8 : 0)
-      + (e.isBirthday ? 30 : e.location ? 14 * (e.location.length + 2) + 6 : 0) + 20;
-    if (rowW + w > CONTENT_W && rowW > 0) { footLines++; rowW = 0; }
-    rowW += w;
+  const headH = nHead ? nHead * 32 + 14 : 0;
+  const yearH = 46 + 14;
+  const estFootLines = (list: FooterItem[]) => {
+    let lines = 1, rowW = 0;
+    for (const e of list) {
+      const w = 13.5 * (e.date.length + 1 + e.name.length) + (e.note ? 10 * e.note.length + 8 : 0)
+        + (e.isBirthday ? 30 : e.location ? 14 * (e.location.length + 2) + 6 : 0) + 22;
+      if (rowW + w > CONTENT_W && rowW > 0) { lines++; rowW = 0; }
+      rowW += w;
+    }
+    return lines;
+  };
+  const subYears0 = quarters.filter((q, i) => i > 0 && q.year !== quarters[i - 1].year).length;
+  const naturalH0 = quarters.length * CARD_H + subYears0 * SUBYEAR_H;
+  let footerEvents = footerFull.slice();
+  const footHFor = (list: FooterItem[]) => 54 + estFootLines(list) * 38 + 10;
+  const availFor = (list: FooterItem[]) => designH - bottomPad - topPad - yearH - headH - footHFor(list) - 16;
+  while (availFor(footerEvents) / naturalH0 < MIN_K && footerEvents.length > 3) {
+    // drop the last event that is not one of the reserved Krithigai/Pournami/Amavasai items
+    let drop = -1;
+    for (let i = footerEvents.length - 1; i >= 0; i--) { if (!must.has(footerEvents[i])) { drop = i; break; } }
+    if (drop < 0) break;
+    footerEvents.splice(drop, 1);
   }
-  const footH = 54 + footLines * 41 + 10;
-  const availH = designH - 45 - topPad - yearH - headH - footH - 28;
+  const availH = availFor(footerEvents);
   const subYears = quarters.filter((q, i) => i > 0 && q.year !== quarters[i - 1].year).length;
   const naturalH = quarters.length * CARD_H + subYears * SUBYEAR_H;
-  let gridK = 1, dayRowH = 28;
+  let gridK = 1, dayRowH = 26;
   if (availH >= naturalH) {
-    if (qat3) dayRowH = Math.max(28, Math.min(38, 28 + Math.floor((availH - naturalH) / quarters.length / 6)));
+    if (qat3) dayRowH = Math.max(26, Math.min(38, 26 + Math.floor((availH - naturalH) / quarters.length / 6)));
   } else {
-    gridK = Math.max(0.55, availH / naturalH);
+    gridK = Math.max(0.6, availH / naturalH);
   }
-  const cardH = CARD_H + 6 * (dayRowH - 28);
+  const cardH = CARD_H + 6 * (dayRowH - 26);
   const GRID_H = quarters.length * cardH + subYears * SUBYEAR_H;
   const gridMargin = Math.round(CONTENT_W * (1 - gridK) / 2);
 
@@ -913,7 +928,7 @@ export async function GET(request:Request){
   const quarterRows: any[] = [];
   quarters.forEach((qt, qi) => {
     if (qi > 0 && qt.year !== quarters[qi - 1].year) {
-      quarterRows.push(<div key={"y" + qt.year} style={{width:"100%",height:SUBYEAR_H,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",color:RED,fontSize:34,fontWeight:400}}>{qt.year}</div>);
+      quarterRows.push(<div key={"y" + qt.year} style={{width:"100%",height:SUBYEAR_H,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",color:t.year,fontSize:34,fontWeight:400}}>{qt.year}</div>);
     }
     const qColor = qt.rel < 0 ? t.monthPast : qt.rel === 0 ? t.currentMonthBg : t.monthFuture;
     quarterRows.push(<div key={"q" + qi} style={{display:"flex",width:"100%",height:cardH,flexShrink:0}}>
@@ -922,12 +937,12 @@ export async function GET(request:Request){
         const cy = qt.year, current = cy === today.year && index + 1 === today.month;
         const rel = cy * 12 + index + 1 - nowIdx;
         const nameColor = current ? t.currentMonthText : rel < 0 ? t.monthPast : t.monthFuture;
-        return <div key={name + cy} style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"5px 8px 7px",width:"33.3333%",height:cardH,boxSizing:"border-box"}}>
-          <div style={{width:"100%",display:"flex",justifyContent:"center",alignItems:"center",marginBottom:8,position:"relative"}}>
+        return <div key={name + cy} style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"3px 8px 4px",width:"33.3333%",height:cardH,boxSizing:"border-box"}}>
+          <div style={{width:"100%",display:"flex",justifyContent:"center",alignItems:"center",marginBottom:4,position:"relative"}}>
             {mi === 0 ? <div style={{display:"flex",position:"absolute",left:2,top:5,fontSize:15,fontWeight:700,color:qColor}}>{"Q" + (qt.q + 1)}</div> : null}
             <div style={{display:"flex",color:nameColor,background:current?t.currentMonthBg:"transparent",padding:current?"0px 18px":"0px",borderRadius:999,fontSize:22,fontWeight:600}}>{name}</div>
           </div>
-          <div style={{display:"flex",width:"100%",height:28,marginBottom:5,alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700}}>
+          <div style={{display:"flex",width:"100%",height:26,marginBottom:4,alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700}}>
             <div style={{width:"14%",display:"flex",justifyContent:"center",color:t.wk,fontWeight:700}}>Wk</div>
             {["S","M","T","W","T","F","S"].map((dayName,i)=>{
               const isTodayWeekday=current&&i===todayWeekday,isWeekend=i===0||i===6;
@@ -939,9 +954,9 @@ export async function GET(request:Request){
       })}
     </div>);
   });
-  const image=new ImageResponse(<div style={{width:W,height:H,display:"flex",background:t.bg,paddingLeft:offsetX}}><div style={{width:900,flexShrink:0,height:designH,display:"flex",flexDirection:"column",alignItems:"center",background:t.bg,color:t.text,padding:`${topPad}px 55px 45px`,fontFamily:FONT,boxSizing:"border-box",transform:`scale(${scale})`,transformOrigin:"top left"}}>
-    {todayLines.length?<div style={{display:"flex",flexDirection:"column",alignItems:"center",width:"100%",flexShrink:0,marginBottom:22}}><div style={{display:"flex",height:22,marginBottom:4,fontSize:15,fontWeight:700,letterSpacing:4,color:t.holDate}}>TODAY</div>{todayLines.map((l,i)=><div key={i} style={{display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,fontWeight:400,height:30,marginTop:i?4:0}}><div style={{display:"flex",color:t.holName,fontWeight:700}}>{l.name}</div>{l.when?<div style={{display:"flex",color:t.holDate,marginLeft:10}}>{l.when}</div>:null}</div>)}</div>:null}
-    <div style={{width:"100%",display:"flex",justifyContent:"center",textAlign:"center",color:RED,fontSize:36,fontWeight:400,height:46,flexShrink:0,marginBottom:26}}>{firstYear}</div>
+  const image=new ImageResponse(<div style={{width:W,height:H,display:"flex",background:t.bg,paddingLeft:offsetX}}><div style={{width:900,flexShrink:0,height:designH,display:"flex",flexDirection:"column",alignItems:"center",background:t.bg,color:t.text,padding:`${topPad}px 55px ${bottomPad}px`,fontFamily:FONT,boxSizing:"border-box",transform:`scale(${scale})`,transformOrigin:"top left"}}>
+    {todayLines.length?<div style={{display:"flex",flexDirection:"column",alignItems:"center",width:"100%",flexShrink:0,marginBottom:14}}>{todayLines.map((l,i)=><div key={i} style={{display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,fontWeight:400,height:30,marginTop:i?4:0}}><div style={{display:"flex",color:t.holName,fontWeight:700}}>{l.name}</div>{l.when?<div style={{display:"flex",color:t.holDate,marginLeft:10}}>{l.when}</div>:null}</div>)}</div>:null}
+    <div style={{width:"100%",display:"flex",justifyContent:"center",textAlign:"center",color:t.year,fontSize:36,fontWeight:400,height:46,flexShrink:0,marginBottom:14}}>{firstYear}</div>
     <div style={{display:"flex",width:"100%",flexShrink:0,height:Math.round(GRID_H*gridK)}}><div style={{display:"flex",flexDirection:"column",width:CONTENT_W,height:GRID_H,flexShrink:0,marginLeft:gridMargin,transform:`scale(${gridK})`,transformOrigin:"top left"}}>{quarterRows}</div></div>
     <div style={{display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:8}}>
       {(() => {
@@ -960,19 +975,21 @@ export async function GET(request:Request){
         return <img src={img.src} width={img.width} height={img.height} />;
       })()}
     </div>
-    <div style={{display:"flex",justifyContent:"center",marginTop:10,fontSize:24,fontWeight:400,width:"100%",flexWrap:"wrap",rowGap:8}}>
-      {footerEvents.map((h,i)=><div key={i} style={{display:"flex",alignItems:"center"}}>
-        <div style={{display:"flex",color:t.holDate}}>{h.date}</div>
-        <div style={{display:"flex",color:t.holSep,margin:"0 2px"}}>-</div>
+    <div style={{display:"flex",justifyContent:"center",marginTop:10,fontSize:24,fontWeight:400,width:"100%",flexWrap:"wrap",rowGap:6}}>
+      {footerEvents.map((h,i)=>{
+        const dateColor=h.isBirthday?t.evBirth:h.note?t.evAstro:t.holDate;
+        return <div key={i} style={{display:"flex",alignItems:"center",margin:"0 10px"}}>
+        <div style={{display:"flex",color:dateColor,fontWeight:700}}>{h.date}</div>
+        <div style={{display:"flex",color:t.holSep,margin:"0 3px"}}>-</div>
         <div style={{display:"flex",color:t.holName}}>{h.name}</div>
-        {h.note?<div style={{display:"flex",color:t.holDate,marginLeft:8,fontSize:18}}>{h.note}</div>:null}
+        {h.note?<div style={{display:"flex",color:t.evAstro,marginLeft:8,fontSize:18}}>{h.note}</div>:null}
         {h.isBirthday
           ? <div style={{display:"flex",marginLeft:6,fontSize:21}}>🎂</div>
           : tamilEnabled&&h.location
             ? <div style={{display:"flex",color:t.holDate,marginLeft:6,fontSize:20,fontWeight:700}}>({h.location})</div>
             : null}
-        {i<footerEvents.length-1?<div style={{display:"flex",margin:"0 12px 0 3px",color:t.holSep}}>,</div>:null}
-      </div>)}
+        </div>;
+      })}
     </div>
   </div></div>,{width:W,height:H});
   return new Response(image.body,{headers:{"Content-Type":"image/png","Cache-Control":`public, max-age=0, s-maxage=${cacheSecs}, stale-while-revalidate=0`}});
