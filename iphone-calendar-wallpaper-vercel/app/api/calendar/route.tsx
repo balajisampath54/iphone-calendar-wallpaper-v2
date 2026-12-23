@@ -2,419 +2,217 @@ import { ImageResponse } from "@vercel/og";
 import SunCalc from "suncalc";
 // @ts-ignore
 import tzlookup from "tz-lookup";
+import { getLocalParts, getTamilDate, moonDays, panchangamEvents, todayPanchangam } from "./astro";
+import { DEFAULT_LAT, DEFAULT_LON, DEFAULT_TZ, FOOTER_DEFAULT_EVENTS, months, upcomingBirthdays, upcomingHolidays } from "./data";
+import type { FooterItem } from "./data";
+import { footerImage } from "./glyphs";
+import { FONT, RED, THEMES, monthGrid, readInt } from "./ui";
+import type { MoonSets, Theme } from "./ui";
 
 export const runtime = "edge";
 export const dynamic = "force-dynamic";
 export const preferredRegion = ["bom1"];
 
-const DEFAULT_TZ = "Asia/Kolkata";
-const DEFAULT_LAT = 28.49;
-const DEFAULT_LON = 77.09;
-const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const HOLIDAY_WINDOW_DAYS = 45;
-const HOLIDAY_MAX_LINES = 20; // upper bound inside the helpers
-const FOOTER_DEFAULT_EVENTS = 14; // change with &events=NN in the URL
-type Region = "TN" | "DL" | "HR";
-type FooterItem = { time: number; date: string; name: string; location: string; isBirthday: boolean; note?: string };
-type Holiday = { month: number; day: number; name: string; regions?: Region[] };
-const NATIONAL: Holiday[] = [
-  { month: 1, day: 26, name: "Republic Day" },
-  { month: 8, day: 15, name: "Independence Day" },
-  { month: 10, day: 2, name: "Gandhi Jayanti" },
-];
-// Review yearly against official state government gazette notifications.
-const STATE: Record<number, Holiday[]> = {
-  2026: [
-    [1,1,"New Year",["TN"]], [1,15,"Pongal",["TN"]], [1,16,"Thiruvalluvar Day",["TN"]],
-    [1,17,"Uzhavar Thirunal",["TN"]], [1,23,"Chhotu Ram Jayanti",["HR"]],
-    [2,1,"Thaipusam",["TN"]], [3,4,"Holi",["DL","HR"]],
-    [3,19,"Telugu New Year",["TN"]], [3,21,"Id-ul-Fitr",["TN","DL"]],
-    [3,23,"Shaheedi Diwas",["HR"]], [3,26,"Ram Navami",["DL","HR"]],
-    [3,31,"Mahavir Jayanti",["TN","DL","HR"]],
-    [4,3,"Good Friday",["TN","DL"]], [4,14,"Tamil New Year",["TN"]],
-    [4,14,"Ambedkar Jayanti",["HR"]], [5,1,"May Day",["TN"]],
-    [5,1,"Buddha Purnima",["DL"]], [5,27,"Bakrid",["DL","HR"]],
-    [5,28,"Bakrid",["TN"]], [6,17,"Maharana Pratap Jayanti",["HR"]],
-    [6,26,"Muharram",["TN","DL"]], [6,29,"Sant Kabir Jayanti",["HR"]],
-    [7,31,"Udham Singh Martyrdom",["HR"]], [8,26,"Milad-un-Nabi",["TN","DL"]],
-    [8,28,"Raksha Bandhan",["HR"]], [9,4,"Janmashtami",["TN","DL","HR"]],
-    [9,14,"Vinayakar Chaturthi",["TN"]], [9,23,"Haryana War Heroes Day",["HR"]],
-    [10,19,"Ayudha Pooja",["TN"]], [10,20,"Dussehra",["TN","DL","HR"]],
-    [10,26,"Valmiki Jayanti",["DL","HR"]], [11,8,"Diwali",["TN","DL"]],
-    [11,9,"Vishwakarma Day",["HR"]], [11,24,"Guru Nanak Jayanti",["DL","HR"]],
-    [12,25,"Christmas",["TN","DL","HR"]],
-  ].map(([month,day,name,regions]) => ({month: month as number, day: day as number, name: name as string, regions: regions as Region[]})),
-  2027: [
-    [1,1,"New Year",["TN"]], [1,15,"Pongal",["TN"]], [1,16,"Thiruvalluvar Day",["TN"]],
-    [1,17,"Uzhavar Thirunal",["TN"]], [1,22,"Thaipusam",["TN"]],
-    [3,10,"Id-ul-Fitr",["TN","DL"]], [3,23,"Holi",["DL"]],
-    [3,26,"Good Friday",["TN","DL"]], [4,7,"Telugu New Year",["TN"]],
-    [4,14,"Tamil New Year",["TN"]], [4,15,"Ram Navami",["DL"]],
-    [4,19,"Mahavir Jayanti",["TN","DL"]], [5,1,"May Day",["TN"]],
-    [5,17,"Bakrid",["TN","DL"]], [5,20,"Buddha Purnima",["DL"]],
-    [6,15,"Muharram",["TN"]], [6,16,"Muharram",["DL"]],
-    [8,15,"Milad-un-Nabi",["TN","DL"]], [8,25,"Janmashtami",["TN","DL"]],
-    [9,4,"Vinayakar Chaturthi",["TN"]], [10,8,"Ayudha Pooja",["TN"]],
-    [10,9,"Dussehra",["TN","DL"]], [10,28,"Deepavali",["TN"]],
-    [10,29,"Diwali",["DL"]], [11,14,"Guru Nanak Jayanti",["DL"]],
-    [12,25,"Christmas",["TN","DL"]],
-  ].map(([month,day,name,regions]) => ({month: month as number, day: day as number, name: name as string, regions: regions as Region[]})),
-};
-function upcomingHolidays(from: {year:number;month:number;day:number}, tamilEnabled:boolean) {
-  const start = Date.UTC(from.year,from.month-1,from.day);
-  const end = start + HOLIDAY_WINDOW_DAYS*86400000;
-  const entries = [from.year,from.year+1].flatMap(y =>
-    [...NATIONAL,...(tamilEnabled ? STATE[y]??[] : [])]
-      .map(h => ({...h,time:Date.UTC(y,h.month-1,h.day)}))
-  ).filter(h => h.time>=start && h.time<=end);
-
-  // Combine the same holiday on the same date across regions.
-  const grouped = new Map<string, typeof entries[number]>();
-  for (const h of entries) {
-    const key = `${h.time}:${h.name.toLowerCase()}`;
-    const existing = grouped.get(key);
-    if (existing) {
-      existing.regions = Array.from(new Set([...(existing.regions??[]),...(h.regions??[])]));
-    } else {
-      grouped.set(key,{...h,regions:h.regions ? [...h.regions] : undefined});
-    }
+export async function GET(request:Request){
+  const {searchParams}=new URL(request.url);
+  const tamilEnabled=(searchParams.get("tamil")||"").toLowerCase()==="true";
+  const latParam=(searchParams.get("lat")??"").trim(),lonParam=(searchParams.get("lon")??"").trim();
+  const hasCoords=latParam!==""&&lonParam!=="";
+  const rawLat=hasCoords?Number(latParam):DEFAULT_LAT,rawLon=hasCoords?Number(lonParam):DEFAULT_LON;
+  if(!Number.isFinite(rawLat)||!Number.isFinite(rawLon)||Math.abs(rawLat)>90||Math.abs(rawLon)>180)
+    return new Response("Invalid coordinates. lat must be -90..90 and lon -180..180.",{status:400});
+  const lat=Math.round(rawLat*100)/100,lon=Math.round(rawLon*100)/100;
+  let tz=DEFAULT_TZ;
+  try{tz=tzlookup(lat,lon);}catch{tz=DEFAULT_TZ;}
+  const now=new Date(),local=getLocalParts(now,tz);
+  const qDay=readInt(searchParams,"day"),qMonth=readInt(searchParams,"month"),qYear=readInt(searchParams,"year");
+  if(qDay.bad||qMonth.bad||qYear.bad)return new Response("Invalid date. day, month and year must be whole numbers.",{status:400});
+  const month=qMonth.value??local.month,year=qYear.value??local.year;
+  if(month<1||month>12)return new Response("Invalid month. Use 1 to 12.",{status:400});
+  if(year<1900||year>2200)return new Response("Invalid year. Use 1900 to 2200.",{status:400});
+  const daysInMonth=new Date(Date.UTC(year,month,0)).getUTCDate();
+  const day=qDay.value===null?Math.min(local.day,daysInMonth):qDay.value;
+  if(day<1||day>daysInMonth)return new Response(`Invalid day. That month has ${daysInMonth} days.`,{status:400});
+  // ---- Image size (any device): &width=1290&height=2796 ----
+  const qW=readInt(searchParams,"width"),qH=readInt(searchParams,"height");
+  if(qW.bad||qH.bad)return new Response("Invalid size. width and height must be whole numbers.",{status:400});
+  const W=qW.value??900,H=qH.value??1950;
+  if(W<300||W>2000||H<600||H>4500)return new Response("Invalid size. width must be 300-2000 and height 600-4500.",{status:400});
+  // The design is drawn on a 900x1950 canvas and scaled to fit the requested size.
+  // Short screens are fitted by height so nothing is cut off; the design is centred.
+  const scale=Math.min(W/900,H/1950),designH=Math.round(H/scale),offsetX=Math.round((W-900*scale)/2);
+  const topPad=Math.round(527*designH/1950);   // clears the phone clock and date
+  const bottomPad=Math.round(0.105*designH);   // keeps the footer clear of flashlight / camera buttons
+  const today={year,month,day};
+  let tamilDate:{day:number;month:number}|null=null;
+  if(tamilEnabled){try{tamilDate=getTamilDate(today,lat,lon,tz);}catch{tamilDate=null;}}
+  const dayOfYear=Math.round((Date.UTC(year,month-1,day)-Date.UTC(year,0,1))/86400000)+1;
+  const daysInYear=Math.round((Date.UTC(year+1,0,1)-Date.UTC(year,0,1))/86400000);
+  const daysLeft=daysInYear-dayOfYear,percentDone=Math.floor(dayOfYear/daysInYear*100);
+  const birthdayParam = searchParams.get("birthday") ?? "";
+  // &atime=end (default) | start | both  -> time shown for Amavasai
+  const atime=(searchParams.get("atime")||"end").toLowerCase();
+  let panchangam:FooterItem[]=[];
+  if(tamilEnabled){try{panchangam=panchangamEvents(today,lat,lon,tz,atime);}catch{panchangam=[];}}
+  const todayUTC=Date.UTC(year,month-1,day);
+  const allEvents: FooterItem[] = [
+    ...upcomingHolidays(today, tamilEnabled),
+    ...upcomingBirthdays(today, birthdayParam),
+    ...panchangam,
+  ].sort((a, b) => a.time - b.time);
+  // Today's items go under the year (with start/end times); the footer lists what is coming next.
+  const todayLines: Array<{name:string;when:string}> = allEvents
+    .filter(e => e.time === todayUTC && !panchangam.includes(e))
+    .map(e => ({ name: e.name + (e.isBirthday ? " \u{1F382}" : tamilEnabled && e.location ? ` (${e.location})` : ""), when: "" }));
+  if (tamilEnabled) { try { todayLines.push(...todayPanchangam(today, tz)); } catch {} }
+  // Footer: the next Krithigai, Pournami and Amavasai are always listed; other events fill the rest.
+  // Footer window: after today up to the same date next month (e.g. 22 Dec -> 22 Jan).
+  const nextMonth = month === 12 ? 1 : month + 1, nextYear = month === 12 ? year + 1 : year;
+  const nextDay = Math.min(day, new Date(Date.UTC(nextYear, nextMonth, 0)).getUTCDate());
+  const windowEnd = Date.UTC(nextYear, nextMonth - 1, nextDay);
+  const upcoming = allEvents.filter(e => e.time > todayUTC && e.time <= windowEnd);
+  const must = new Set<FooterItem>();
+  for (const label of ["Krithigai","Pournami","Amavasai"]) {
+    const first = upcoming.find(e => panchangam.includes(e) && e.name.startsWith(label));
+    if (first) must.add(first);
   }
-  const allRegions: Region[] = ["TN","DL","HR"];
-  return Array.from(grouped.values())
-    .sort((a,b)=>a.time-b.time||a.name.localeCompare(b.name))
-    .slice(0,HOLIDAY_MAX_LINES)
-    .map(h => {
-      const regions = h.regions ?? [];
-      let location = "";
-      if (tamilEnabled && regions.length > 0 && !allRegions.every(r=>regions.includes(r))) {
-        if (regions.includes("DL") && regions.includes("HR") && regions.length===2) location="NCR";
-        else if (regions.length===1) location=regions[0];
-        else location=regions.join("/");
-      }
-      return {
-        date: String(h.day).padStart(2,"0"),
-        name: h.name,
-        location,
-        time: h.time,
-        isBirthday: false,
-      };
-    });
-}
+  const qEv = readInt(searchParams, "events");
+  const maxEvents = qEv.value !== null ? Math.min(20, Math.max(3, qEv.value)) : FOOTER_DEFAULT_EVENTS;
+  const room = Math.max(0, maxEvents - must.size);
+  const others = upcoming.filter(e => !must.has(e)).slice(0, room);
+  const footerFull = [...Array.from(must), ...others].sort((a, b) => a.time - b.time);
 
-const MONTH_NUMBER: Record<string, number> = {
-  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
-  jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
-};
-
-function upcomingBirthdays(
-  from: { year: number; month: number; day: number },
-  raw: string
-) {
-  const start = Date.UTC(from.year, from.month - 1, from.day);
-  const end = start + HOLIDAY_WINDOW_DAYS * 86400000;
-
-  // Clean: any separator/newline/underscore/plus becomes a space,
-  // then split before every "DD-Mon" so names can have several words.
-  const cleaned = (raw || "")
-    .replace(/[;,|_+\n\r\t]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  return cleaned
-    .split(/\s(?=\d{1,2}-[A-Za-z]{3}(?:\s|$))/)
-    .map((entry) => {
-      const match = entry.match(/^(\d{1,2})-([A-Za-z]{3})\s+(.+)$/);
-      if (!match) return null;
-
-      const day = Number(match[1]);
-      const month = MONTH_NUMBER[match[2].toLowerCase()];
-      const name = match[3].trim();
-      if (!month || !name || day < 1 || day > 31) return null;
-
-      let year = from.year;
-      let time = Date.UTC(year, month - 1, day);
-      if (time < start) {
-        year += 1;
-        time = Date.UTC(year, month - 1, day);
-      }
-
-      const check = new Date(time);
-      if (
-        check.getUTCFullYear() !== year ||
-        check.getUTCMonth() !== month - 1 ||
-        check.getUTCDate() !== day
-      ) return null;
-      if (time < start || time > end) return null;
-
-      return {
-        date: String(day).padStart(2, "0"),
-        name,
-        location: "🎂",
-        time,
-        isBirthday: true,
-      };
-    })
-    .filter((item): item is NonNullable<typeof item> => item !== null);
-}
-const TAMIL_MONTHS = ["சித்திரை","வைகாசி","ஆனி","ஆடி","ஆவணி","புரட்டாசி","ஐப்பசி","கார்த்திகை","மார்கழி","தை","மாசி","பங்குனி"];
-function getTropicalSunLongitude(date:Date):number {
-  const jd=date.getTime()/86400000+2440587.5,T=(jd-2451545)/36525,rad=Math.PI/180;
-  const L0=280.46646+T*(36000.76983+T*0.0003032);
-  const M=357.52911+T*(35999.05029-0.0001537*T);
-  const C=Math.sin(M*rad)*(1.914602-T*(0.004817+0.000014*T))+Math.sin(2*M*rad)*(0.019993-0.000101*T)+Math.sin(3*M*rad)*0.000289;
-  const omega=125.04-1934.136*T;
-  return ((L0+C-0.00569-0.00478*Math.sin(omega*rad))%360+360)%360;
-}
-function getSunSign(date:Date):number {
-  const year=date.getUTCFullYear()+date.getUTCMonth()/12;
-  return Math.floor(((getTropicalSunLongitude(date)-(23.85675+(year-2000)*0.013968)+360)%360)/30);
-}
-function getLocalParts(now:Date,tz:string) {
-  const parts=new Intl.DateTimeFormat("en-CA",{timeZone:tz,year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric",second:"numeric",hourCycle:"h23"}).formatToParts(now);
-  const get=(type:string)=>Number(parts.find(p=>p.type===type)?.value);
-  return {year:get("year"),month:get("month"),day:get("day"),hour:get("hour"),minute:get("minute"),second:get("second")};
-}
-function localDateToUTC(year:number,month:number,day:number,hour:number,tz:string):Date {
-  let result=Date.UTC(year,month-1,day,hour);
-  for(let i=0;i<3;i++) {
-    const p=getLocalParts(new Date(result),tz);
-    const represented=Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second);
-    result+=Date.UTC(year,month-1,day,hour)-represented;
+  // ---- Quarter layout: previous, current, next (and next-to-next) quarters ----
+  const qat3 = (searchParams.get("qat") || "").trim() === "3";
+  const quarterIdx = today.year * 4 + Math.floor((today.month - 1) / 3);
+  const quarters = (qat3 ? [-1, 0, 1] : [-1, 0, 1, 2]).map(o => {
+    const idx = quarterIdx + o;
+    return { year: Math.floor(idx / 4), q: idx % 4, rel: o };
+  });
+  const firstYear = quarters[0].year;
+  const moonByYear: Record<number, MoonSets | null> = {};
+  for (const y of Array.from(new Set(quarters.map(q => q.year)))) {
+    moonByYear[y] = null;
+    if (tamilEnabled) { try { moonByYear[y] = moonDays(y, lat, lon, tz); } catch { moonByYear[y] = null; } }
   }
-  return new Date(result);
-}
-function getDateKey(date:Date,tz:string):string {
-  const p=getLocalParts(date,tz);
-  return [p.year,String(p.month).padStart(2,"0"),String(p.day).padStart(2,"0")].join("-");
-}
-function addLocalDays(key:string,amount:number):string {
-  const [y,m,d]=key.split("-").map(Number),date=new Date(Date.UTC(y,m-1,d+amount));
-  return [date.getUTCFullYear(),String(date.getUTCMonth()+1).padStart(2,"0"),String(date.getUTCDate()).padStart(2,"0")].join("-");
-}
-function findPreviousSankranti(target:Date,currentSign:number):Date {
-  const six=21600000;let high=target.getTime(),low=high-six,found=false;
-  for(let i=0;i<200;i++){if(getSunSign(new Date(low))!==currentSign){found=true;break;}high=low;low-=six;}
-  if(!found)throw new Error("Unable to find previous Sankranti");
-  for(let i=0;i<45;i++){const mid=(low+high)/2;if(getSunSign(new Date(mid))===currentSign)high=mid;else low=mid;}
-  return new Date(high);
-}
-function getTamilDate(selected:{year:number;month:number;day:number},lat:number,lon:number,tz:string) {
-  const target=localDateToUTC(selected.year,selected.month,selected.day,12,tz);
-  const sign=getSunSign(target),sankranti=findPreviousSankranti(target,sign);
-  const ingressKey=getDateKey(sankranti,tz),p=getLocalParts(sankranti,tz);
-  const sunset=SunCalc.getTimes(localDateToUTC(p.year,p.month,p.day,12,tz),lat,lon).sunset;
-  const monthStart=sankranti.getTime()<sunset.getTime()?ingressKey:addLocalDays(ingressKey,1);
-  const [sy,sm,sd]=monthStart.split("-").map(Number);
-  const day=Math.round((Date.UTC(selected.year,selected.month-1,selected.day)-Date.UTC(sy,sm-1,sd))/86400000)+1;
-  return {day,month:sign};
-}
-// ---- Panchangam (Amavasai, Pournami, Krithigai) ----
-// Moon longitude: compact lunar series fitted to a full ephemeris
-// (accurate to about 0.014 degrees, i.e. roughly 2 minutes of tithi time).
 
-const MOON_TERMS: Array<[number, number, number, number, number]> = [
-  [0,0,1,0,6.28877],[2,0,-1,0,1.27402],[2,0,0,0,0.65830],[0,0,2,0,0.21361],[0,1,0,0,-0.18486],[0,0,0,2,-0.11433],[2,0,-2,0,0.05877],[2,-1,-1,0,0.05700],[2,0,1,0,0.05332],[2,-1,0,0,0.04570],[0,1,-1,0,-0.04087],[1,0,0,0,-0.03476],[0,1,1,0,-0.03035],[2,0,0,-2,0.01530],[0,0,1,2,-0.01253],[0,0,1,-2,0.01098],[4,0,-1,0,0.01068],[0,0,3,0,0.01004],[4,0,-2,0,0.00855],[2,1,-1,0,-0.00788],[2,1,0,0,-0.00676],[1,0,-1,0,-0.00515],[1,1,0,0,0.00507],[2,-1,1,0,0.00403],[2,0,2,0,0.00400],[4,0,0,0,0.00386],[2,0,-3,0,0.00366],[0,1,-2,0,-0.00268],[2,0,-1,2,-0.00260],[2,-1,-2,0,0.00237],[1,0,1,0,-0.00235],[2,-2,0,0,0.00223],[0,1,2,0,-0.00212],[0,2,0,0,-0.00174],[2,-2,-1,0,0.00205],[2,0,1,-2,-0.00178],[2,0,0,2,-0.00159],[4,-1,-1,0,0.00122],[0,0,2,2,-0.00111],[3,0,-1,0,-0.00089],[2,1,1,0,-0.00080],[4,-1,-2,0,0.00076],[0,2,-1,0,-0.00071],[2,2,-1,0,-0.00068],[2,1,-2,0,0.00062],[2,-1,0,-2,0.00058],[4,0,1,0,0.00055],[0,0,4,0,0.00054],[4,-1,0,0,0.00052],[1,0,-2,0,-0.00049]
-];
-const MOON_EXTRA = [-0.00793,0.00039,-0.00010,-0.00189,-0.00001];
-
-function getMoonLongitude(date: Date): number {
-  const jd = date.getTime() / 86400000 + 2440587.5 + 69 / 86400;
-  const T = (jd - 2451545) / 36525, r = Math.PI / 180;
-  const Lp = 218.3164477 + 481267.88123421 * T - 0.0015786 * T * T;
-  const D = 297.8501921 + 445267.1114034 * T - 0.0018819 * T * T;
-  const M = 357.5291092 + 35999.0502909 * T - 0.0001536 * T * T;
-  const Mp = 134.9633964 + 477198.8675055 * T + 0.0087414 * T * T;
-  const F = 93.272095 + 483202.0175233 * T - 0.0036539 * T * T;
-  let s = 0;
-  for (const [d, m, mp, f, c] of MOON_TERMS) s += c * Math.sin((d * D + m * M + mp * Mp + f * F) * r);
-  s += MOON_EXTRA[0] * Math.sin((119.75 + 131.849 * T) * r)
-     + MOON_EXTRA[1] * Math.sin((53.09 + 479264.29 * T) * r)
-     + MOON_EXTRA[2] * Math.sin((313.45 + 481266.484 * T) * r)
-     + MOON_EXTRA[3] * Math.sin((125.04 - 1934.136 * T) * r)
-     + MOON_EXTRA[4] * Math.sin(2 * Lp * r);
-  return (((Lp + s) % 360) + 360) % 360;
-}
-
-// Angle between Moon and Sun (0-360). Tithi = floor(elongation / 12) + 1.
-function getElongation(date: Date): number {
-  return (getMoonLongitude(date) - getTropicalSunLongitude(date) + 360) % 360;
-}
-
-// Moon's sidereal longitude. Krittika nakshatra = 26.667 to 40 degrees.
-function getSiderealMoon(date: Date): number {
-  const year = date.getUTCFullYear() + date.getUTCMonth() / 12;
-  return (getMoonLongitude(date) - (23.85675 + (year - 2000) * 0.013968) + 720) % 360;
-}
-
-// All periods in [from, to] during which angle(date) lies in [start, start+width).
-function findIntervals(
-  angle: (d: Date) => number,
-  startDeg: number,
-  width: number,
-  from: number,
-  to: number
-) {
-  const STEP = 3600000;
-  const inside = (ms: number) => ((angle(new Date(ms)) - startDeg + 360) % 360) < width;
-  const edge = (a: number, b: number) => {
-    const ia = inside(a);
-    let lo = a, hi = b;
-    for (let i = 0; i < 30; i++) {
-      const mid = (lo + hi) / 2;
-      if (inside(mid) === ia) lo = mid; else hi = mid;
+  // ---- Fit: the grid shrinks a little if needed; if it would shrink too much, the least important footer events are dropped ----
+  const CONTENT_W = 790, CARD_H = 236, SUBYEAR_H = 44, MIN_K = 0.9;
+  const nHead = todayLines.length;
+  const headH = nHead ? nHead * 32 + 14 : 0;
+  const yearH = 46 + 14;
+  const estFootLines = (list: FooterItem[]) => {
+    let lines = 1, rowW = 0;
+    for (const e of list) {
+      const w = 13.5 * (e.date.length + 1 + e.name.length) + (e.note ? 10 * e.note.length + 8 : 0)
+        + (e.isBirthday ? 30 : e.location ? 14 * (e.location.length + 2) + 6 : 0) + 22;
+      if (rowW + w > CONTENT_W && rowW > 0) { lines++; rowW = 0; }
+      rowW += w;
     }
-    return hi;
+    return lines;
   };
-  const result: Array<{ start: number; end: number }> = [];
-  let prev = from, prevIn = inside(prev), open = prevIn ? from : -1;
-  for (let t = from + STEP; t <= to; t += STEP) {
-    const cur = inside(t);
-    if (cur !== prevIn) {
-      const e = edge(prev, t);
-      if (cur) open = e;
-      else if (open >= 0) { result.push({ start: open, end: e }); open = -1; }
-    }
-    prev = t; prevIn = cur;
+  const subYears0 = quarters.filter((q, i) => i > 0 && q.year !== quarters[i - 1].year).length;
+  const naturalH0 = quarters.length * CARD_H + subYears0 * SUBYEAR_H;
+  let footerEvents = footerFull.slice();
+  const footHFor = (list: FooterItem[]) => 54 + estFootLines(list) * 38 + 10;
+  const availFor = (list: FooterItem[]) => designH - bottomPad - topPad - yearH - headH - footHFor(list) - 16;
+  while (availFor(footerEvents) / naturalH0 < MIN_K && footerEvents.length > 3) {
+    // drop the last event that is not one of the reserved Krithigai/Pournami/Amavasai items
+    let drop = -1;
+    for (let i = footerEvents.length - 1; i >= 0; i--) { if (!must.has(footerEvents[i])) { drop = i; break; } }
+    if (drop < 0) break;
+    footerEvents.splice(drop, 1);
   }
-  return result;
-}
-
-function formatClock(ms: number, tz: string, baseKey: string) {
-  const text = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz, hour: "numeric", minute: "2-digit", hour12: true,
-  }).format(new Date(ms));
-  const key = getDateKey(new Date(ms), tz);
-  return key === baseKey ? text : key > baseKey ? `${text} +1` : `${text} -1`;
-}
-
-// Tamil panchangam style: a tithi/nakshatra belongs to the day whose
-// sunrise falls inside it (if it misses every sunrise, the day it starts).
-function panchangamEvents(
-  from: { year: number; month: number; day: number },
-  lat: number,
-  lon: number,
-  tz: string,
-  timeMode: string
-): FooterItem[] {
-  const DAY = 86400000;
-  const dayStart = Date.UTC(from.year, from.month - 1, from.day);
-  const dayEnd = dayStart + 40 * DAY;
-  const searchFrom = localDateToUTC(from.year, from.month, from.day, 0, tz).getTime() - 2 * DAY;
-  const searchTo = searchFrom + 45 * DAY;
-
-  const defs = [
-    { label: "Amavasai", angle: getElongation, startDeg: 348, width: 12, showTime: true },
-    { label: "Pournami", angle: getElongation, startDeg: 168, width: 12, showTime: true },
-    { label: "Krithigai", angle: getSiderealMoon, startDeg: 80 / 3, width: 40 / 3, showTime: true },
-  ];
-
-  const items: FooterItem[] = [];
-
-  for (const def of defs) {
-    for (const iv of findIntervals(def.angle, def.startDeg, def.width, searchFrom, searchTo)) {
-      let key = getDateKey(new Date(iv.start), tz);
-      const lastKey = getDateKey(new Date(iv.end), tz);
-      let k = key;
-      for (let guard = 0; guard < 4; guard++) {
-        const [y, m, d] = k.split("-").map(Number);
-        const rise = SunCalc.getTimes(localDateToUTC(y, m, d, 12, tz), lat, lon).sunrise.getTime();
-        if (rise >= iv.start && rise < iv.end) { key = k; break; }
-        if (k === lastKey) break;
-        k = addLocalDays(k, 1);
-      }
-
-      const [y, m, d] = key.split("-").map(Number);
-      const time = Date.UTC(y, m - 1, d);
-      if (time < dayStart || time > dayEnd) continue;
-
-      const name = def.label;
-      let note = "";
-      {
-        // Compact: "-23:59 to 13:56" = started the day before; "14:00 to +12:00" = ends the next day.
-        const rel = (ms: number) => {
-          const k = getDateKey(new Date(ms), tz);
-          const [ky, km, kd] = k.split("-").map(Number);
-          const diff = Math.round((Date.UTC(ky, km - 1, kd) - time) / 86400000);
-          const mark = diff === 0 ? "" : diff < 0 ? "-" : "+";
-          return `${mark}${Math.abs(diff) > 1 ? Math.abs(diff) + " " : ""}${clock24(ms, tz)}`;
-        };
-        note = `${rel(iv.start)} to ${rel(iv.end)}`;
-      }
-
-      items.push({ time, date: String(d).padStart(2, "0"), name, location: "", isBirthday: false, note });
-    }
+  const availH = availFor(footerEvents);
+  const subYears = quarters.filter((q, i) => i > 0 && q.year !== quarters[i - 1].year).length;
+  const naturalH = quarters.length * CARD_H + subYears * SUBYEAR_H;
+  let gridK = 1, dayRowH = 26;
+  if (availH >= naturalH) {
+    if (qat3) dayRowH = Math.max(26, Math.min(38, 26 + Math.floor((availH - naturalH) / quarters.length / 6)));
+  } else {
+    gridK = Math.max(0.6, availH / naturalH);
   }
-  return items;
-}
+  const cardH = CARD_H + 6 * (dayRowH - 26);
+  const GRID_H = quarters.length * cardH + subYears * SUBYEAR_H;
+  const gridMargin = Math.round(CONTENT_W * (1 - gridK) / 2);
 
-// ---- Today's panchangam with start/end times (shown under the year) ----
-function clock24(ms: number, tz: string) {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ms));
-}
-function dayWord(ms: number, tz: string, todayKey: string) {
-  const k = getDateKey(new Date(ms), tz);
-  if (k === todayKey) return "Today";
-  if (k === addLocalDays(todayKey, -1)) return "Yesterday";
-  if (k === addLocalDays(todayKey, 1)) return "Tomorrow";
-  return `${k.slice(8, 10)}/${k.slice(5, 7)}`;
-}
-function todayPanchangam(
-  from: { year: number; month: number; day: number },
-  tz: string
-): Array<{ name: string; when: string }> {
-  const dayStartMs = localDateToUTC(from.year, from.month, from.day, 0, tz).getTime();
-  const dayEndMs = dayStartMs + 86400000;
-  const todayKey = getDateKey(new Date(dayStartMs + 3600000), tz);
-  const defs = [
-    { label: "Krithigai", angle: getSiderealMoon, startDeg: 80 / 3, width: 40 / 3 },
-    { label: "Pournami", angle: getElongation, startDeg: 168, width: 12 },
-    { label: "Amavasai", angle: getElongation, startDeg: 348, width: 12 },
-  ];
-  const out: Array<{ name: string; when: string }> = [];
-  for (const def of defs) {
-    for (const iv of findIntervals(def.angle, def.startDeg, def.width, dayStartMs - 2 * 86400000, dayEndMs + 2 * 86400000)) {
-      if (iv.end <= dayStartMs || iv.start >= dayEndMs) continue;
-      const sw = dayWord(iv.start, tz, todayKey), ew = dayWord(iv.end, tz, todayKey);
-      const when = sw === ew
-        ? `${sw} ${clock24(iv.start, tz)} to ${clock24(iv.end, tz)}`
-        : `${sw} ${clock24(iv.start, tz)} to ${ew} ${clock24(iv.end, tz)}`;
-      out.push({ name: def.label, when });
+  const solar=SunCalc.getTimes(now,lat,lon),forced=(searchParams.get("theme")||"").toLowerCase();
+  const dark=forced==="night"?true:forced==="day"?false:now<solar.sunrise||now>=solar.sunset;
+  const t:Theme=dark?THEMES.dark:THEMES.light;
+  const todayWeekday=new Date(Date.UTC(year,month-1,day)).getUTCDay();
+  const nowMs=now.getTime();
+  const secsToMidnight=Math.max(1,86400-(local.hour*3600+local.minute*60+local.second)-1);
+  const secsToSun=[solar.sunrise,solar.sunset].map(d=>d.getTime()).filter(ms=>Number.isFinite(ms)&&ms>nowMs).map(ms=>Math.floor((ms-nowMs)/1000));
+  const cacheSecs=Math.max(1,Math.min(600,secsToMidnight,...secsToSun));
+  const nowIdx = today.year * 12 + today.month;
+  const quarterRows: any[] = [];
+  quarters.forEach((qt, qi) => {
+    if (qi > 0 && qt.year !== quarters[qi - 1].year) {
+      quarterRows.push(<div key={"y" + qt.year} style={{width:"100%",height:SUBYEAR_H,flexShrink:0,display:"flex",alignItems:"center",justifyContent:"center",color:t.year,fontSize:34,fontWeight:400}}>{qt.year}</div>);
     }
-  }
-  return out;
+    const qColor = qt.rel < 0 ? t.monthPast : qt.rel === 0 ? t.currentMonthBg : t.monthFuture;
+    quarterRows.push(<div key={"q" + qi} style={{display:"flex",width:"100%",height:cardH,flexShrink:0}}>
+      {[0, 1, 2].map(mi => {
+        const index = qt.q * 3 + mi, name = months[index];
+        const cy = qt.year, current = cy === today.year && index + 1 === today.month;
+        const rel = cy * 12 + index + 1 - nowIdx;
+        const nameColor = current ? t.currentMonthText : rel < 0 ? t.monthPast : t.monthFuture;
+        return <div key={name + cy} style={{display:"flex",flexDirection:"column",alignItems:"center",padding:"3px 8px 4px",width:"33.3333%",height:cardH,boxSizing:"border-box"}}>
+          <div style={{width:"100%",display:"flex",justifyContent:"center",alignItems:"center",marginBottom:4,position:"relative"}}>
+            {mi === 0 ? <div style={{display:"flex",position:"absolute",left:2,top:5,fontSize:15,fontWeight:700,color:qColor}}>{"Q" + (qt.q + 1)}</div> : null}
+            <div style={{display:"flex",color:nameColor,background:current?t.currentMonthBg:"transparent",padding:current?"0px 18px":"0px",borderRadius:999,fontSize:22,fontWeight:600}}>{name}</div>
+          </div>
+          <div style={{display:"flex",width:"100%",height:26,marginBottom:4,alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:700}}>
+            <div style={{width:"14%",display:"flex",justifyContent:"center",color:t.wk,fontWeight:700}}>Wk</div>
+            {["S","M","T","W","T","F","S"].map((dayName,i)=>{
+              const isTodayWeekday=current&&i===todayWeekday,isWeekend=i===0||i===6;
+              return <div key={i} style={{width:"12.2857%",height:26,boxSizing:"border-box",display:"flex",alignItems:"center",justifyContent:"center",color:isWeekend?t.weekend:t.weekday,borderRadius:6,fontWeight:700,...(isTodayWeekday?{border:`2px solid ${RED}`}:{})}}>{dayName}</div>;
+            })}
+          </div>
+          {monthGrid(cy,index,today,t,moonByYear[cy]??null,dayRowH)}
+        </div>;
+      })}
+    </div>);
+  });
+  const image=new ImageResponse(<div style={{width:W,height:H,display:"flex",background:t.bg,paddingLeft:offsetX}}><div style={{width:900,flexShrink:0,height:designH,display:"flex",flexDirection:"column",alignItems:"center",background:t.bg,color:t.text,padding:`${topPad}px 55px ${bottomPad}px`,fontFamily:FONT,boxSizing:"border-box",transform:`scale(${scale})`,transformOrigin:"top left"}}>
+    {todayLines.length?<div style={{display:"flex",flexDirection:"column",alignItems:"center",width:"100%",flexShrink:0,marginBottom:14}}>{todayLines.map((l,i)=><div key={i} style={{display:"flex",alignItems:"center",justifyContent:"center",fontSize:24,fontWeight:400,height:30,marginTop:i?4:0}}><div style={{display:"flex",color:t.holName,fontWeight:700}}>{l.name}</div>{l.when?<div style={{display:"flex",color:t.holDate,marginLeft:10}}>{l.when}</div>:null}</div>)}</div>:null}
+    <div style={{width:"100%",display:"flex",justifyContent:"center",textAlign:"center",color:t.year,fontSize:36,fontWeight:400,height:46,flexShrink:0,marginBottom:14}}>{firstYear}</div>
+    <div style={{display:"flex",width:"100%",flexShrink:0,height:Math.round(GRID_H*gridK)}}><div style={{display:"flex",flexDirection:"column",width:CONTENT_W,height:GRID_H,flexShrink:0,marginLeft:gridMargin,transform:`scale(${gridK})`,transformOrigin:"top left"}}>{quarterRows}</div></div>
+    <div style={{display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,marginTop:8}}>
+      {(() => {
+        const sep = " · ";
+        const parts = [
+          { text: `${daysLeft}d left`, color: t.footLeft },
+          { text: sep, color: t.footDot },
+          { text: `${percentDone}%`, color: t.footPct },
+        ];
+        if (tamilDate) {
+          parts.push({ text: sep, color: t.footDot });
+          parts.push({ text: `${tamilDate.day}-`, color: t.footTamil });
+        }
+        const img = footerImage(parts, tamilDate ? { index: tamilDate.month, color: t.footTamil } : null, 46);
+        // eslint-disable-next-line @next/next/no-img-element
+        return <img src={img.src} width={img.width} height={img.height} />;
+      })()}
+    </div>
+    <div style={{display:"flex",justifyContent:"center",marginTop:10,fontSize:24,fontWeight:400,width:"100%",flexWrap:"wrap",rowGap:6}}>
+      {footerEvents.map((h,i)=>{
+        const dateColor=h.isBirthday?t.evBirth:h.note?t.evAstro:t.holDate;
+        return <div key={i} style={{display:"flex",alignItems:"center",margin:"0 10px"}}>
+        <div style={{display:"flex",color:dateColor,fontWeight:700}}>{h.date}</div>
+        <div style={{display:"flex",color:t.holSep,margin:"0 3px"}}>-</div>
+        <div style={{display:"flex",color:t.holName}}>{h.name}</div>
+        {h.note?<div style={{display:"flex",color:t.evAstro,marginLeft:8,fontSize:18}}>{h.note}</div>:null}
+        {h.isBirthday
+          ? <div style={{display:"flex",marginLeft:6,fontSize:21}}>🎂</div>
+          : tamilEnabled&&h.location
+            ? <div style={{display:"flex",color:t.holDate,marginLeft:6,fontSize:20,fontWeight:700}}>({h.location})</div>
+            : null}
+        </div>;
+      })}
+    </div>
+  </div></div>,{width:W,height:H});
+  return new Response(image.body,{headers:{"Content-Type":"image/png","Cache-Control":`public, max-age=0, s-maxage=${cacheSecs}, stale-while-revalidate=0`}});
 }
 
-// ---- Full moon / new moon days of a whole year (for the calendar grid) ----
-function moonDays(year: number, lat: number, lon: number, tz: string) {
-  const full = new Set<string>(), news = new Set<string>(), stars = new Set<string>();
-  const from = localDateToUTC(year, 1, 1, 0, tz).getTime() - 2 * 86400000;
-  const to = localDateToUTC(year + 1, 1, 1, 0, tz).getTime() + 2 * 86400000;
-  const defs = [
-    { set: news, angle: getElongation, startDeg: 348, width: 12 },
-    { set: full, angle: getElongation, startDeg: 168, width: 12 },
-    { set: stars, angle: getSiderealMoon, startDeg: 80 / 3, width: 40 / 3 },
-  ];
-  for (const def of defs) {
-    for (const iv of findIntervals(def.angle, def.startDeg, def.width, from, to)) {
-      let key = getDateKey(new Date(iv.start), tz);
-      const lastKey = getDateKey(new Date(iv.end), tz);
-      let k = key;
-      for (let guard = 0; guard < 4; guard++) {
-        const [y, m, d] = k.split("-").map(Number);
-        const rise = SunCalc.getTimes(localDateToUTC(y, m, d, 12, tz), lat, lon).sunrise.getTime();
-        if (rise >= iv.start && rise < iv.end) { key = k; break; }
-        if (k === lastKey) break;
-        k = addLocalDays(k, 1);
-      }
-      const [y, m, d] = key.split("-").map(Number);
-      if (y === year) def.set.add(`${m}-${d}`);
-    }
-  }
-  return { full, news, stars };
-}
-// ---- end Panchangam ----
-
-const TAMIL_SHAPES: Array<[number, string]> = [
-  // சித்திரை
-  [523, "M29 1Q22 1 16 -1Q10 -3 7 -7Q4 -11 4 -16Q4 -22 7 -26Q10 -29 14 -31V-56H76V-46H57V-35H76V-25H57V-24Q57 -17 56 -13Q54 -9 52 -6Q48 -2 43 0Q37 1 29 1Z"+
-    "M43 -25H34Q31 -25 28 -24Q25 -24 22 -23Q21 -22 20 -20Q19 -19 19 -17Q19 -13 22 -11Q25 -10 30 -10Q34 -10 37 -11Q40 -12 41 -15Q43 -18 43 -24ZM28 
+// ---- END OF FILE route.tsx ----
